@@ -25,3 +25,13 @@ func TestBackupManifestIncludesProjectAndDeploymentNames(t *testing.T) {
 		t.Fatalf("expected created_at to be preserved, got %#v", manifest["created_at"])
 	}
 }
+
+func TestLoadConfigParsesBackupJobTimeout(t *testing.T) {
+	t.Setenv("BACKUP_JOB_TIMEOUT_SECONDS", "120")
+
+	cfg := LoadConfig()
+
+	if cfg.JobTimeout != 2*time.Minute {
+		t.Fatalf("expected timeout %s, got %s", 2*time.Minute, cfg.JobTimeout)
+	}
+}

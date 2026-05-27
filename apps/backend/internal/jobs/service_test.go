@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -74,6 +75,12 @@ func TestLaunchPassesProjectAndDeploymentNamesToRunner(t *testing.T) {
 	if env["DEPLOYMENT_NAME"] != deployment.Name {
 		t.Fatalf("expected DEPLOYMENT_NAME %q, got %q", deployment.Name, env["DEPLOYMENT_NAME"])
 	}
+	if env["BACKUP_JOB_TIMEOUT_SECONDS"] != "60" {
+		t.Fatalf("expected BACKUP_JOB_TIMEOUT_SECONDS 60, got %q", env["BACKUP_JOB_TIMEOUT_SECONDS"])
+	}
+	if exec.Started[0].Timeout != time.Minute {
+		t.Fatalf("expected runner timeout %s, got %s", time.Minute, exec.Started[0].Timeout)
+	}
 }
 
 func TestLaunchRejectsUnsafeConvexURLBeforeStartingRunner(t *testing.T) {
@@ -119,6 +126,61 @@ func TestLaunchRejectsSelfHostedDeploymentWithoutAdminKeyBeforeStartingRunner(t 
 	}
 }
 
+func TestExpireTimedOutMarksJobExpiredAndStopsContainer(t *testing.T) {
+	gdb := openJobsTestDB(t)
+	project := createJobsTestProject(t, gdb)
+	deployment := createJobsTestDeployment(t, gdb, project.ID)
+	now := time.Now().UTC()
+	startedAt := now.Add(-2 * time.Minute)
+	job := createJobsTestJob(t, gdb, deployment.ID, db.JobExporting)
+	containerID := "container-timeout"
+	if err := gdb.Model(&job).Updates(map[string]any{
+		"started_at":          startedAt,
+		"docker_container_id": containerID,
+	}).Error; err != nil {
+		t.Fatalf("mark job started: %v", err)
+	}
+	token, err := CreateRunnerToken(gdb, job.ID, time.Hour)
+	if err != nil {
+		t.Fatalf("create runner token: %v", err)
+	}
+	exec := &recordingExecutor{}
+	cfg := jobsTestConfig()
+	cfg.BackupJobTimeout = time.Minute
+	svc := Service{DB: gdb, Cfg: cfg, Docker: exec, Events: events.NewBroker()}
+
+	expired, err := svc.ExpireTimedOut(context.Background(), now)
+	if err != nil {
+		t.Fatalf("expire timed out: %v", err)
+	}
+	if expired != 1 {
+		t.Fatalf("expected one expired job, got %d", expired)
+	}
+
+	var stored db.BackupJob
+	if err := gdb.First(&stored, "id = ?", job.ID).Error; err != nil {
+		t.Fatalf("load stored job: %v", err)
+	}
+	if stored.Status != db.JobExpired {
+		t.Fatalf("expected expired status, got %q", stored.Status)
+	}
+	if stored.FinishedAt == nil {
+		t.Fatal("expected FinishedAt to be set")
+	}
+	if stored.ErrorMessage == nil || !strings.Contains(*stored.ErrorMessage, "timed out") {
+		t.Fatalf("expected timeout error message, got %#v", stored.ErrorMessage)
+	}
+	if _, err := ValidateRunnerToken(gdb, job.ID, token); err == nil {
+		t.Fatal("expected runner token to be revoked")
+	}
+	if len(exec.stopped) != 1 || exec.stopped[0] != containerID {
+		t.Fatalf("expected container stop for %q, got %#v", containerID, exec.stopped)
+	}
+	if len(exec.removed) != 1 || exec.removed[0] != containerID {
+		t.Fatalf("expected container remove for %q, got %#v", containerID, exec.removed)
+	}
+}
+
 type progressDuringStartExecutor struct {
 	onStart func()
 }
@@ -137,6 +199,29 @@ func (e progressDuringStartExecutor) RemoveContainer(context.Context, string) er
 }
 
 func (e progressDuringStartExecutor) InspectContainer(context.Context, string) (*dockerexec.ContainerState, error) {
+	return nil, errors.New("not implemented")
+}
+
+type recordingExecutor struct {
+	stopped []string
+	removed []string
+}
+
+func (e *recordingExecutor) StartRunner(context.Context, dockerexec.StartRunnerRequest) (*dockerexec.StartRunnerResult, error) {
+	return &dockerexec.StartRunnerResult{ContainerID: "recording"}, nil
+}
+
+func (e *recordingExecutor) StopContainer(_ context.Context, containerID string, _ time.Duration) error {
+	e.stopped = append(e.stopped, containerID)
+	return nil
+}
+
+func (e *recordingExecutor) RemoveContainer(_ context.Context, containerID string) error {
+	e.removed = append(e.removed, containerID)
+	return nil
+}
+
+func (e *recordingExecutor) InspectContainer(context.Context, string) (*dockerexec.ContainerState, error) {
 	return nil, errors.New("not implemented")
 }
 

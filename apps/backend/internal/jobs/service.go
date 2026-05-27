@@ -172,6 +172,7 @@ func (s Service) Launch(ctx context.Context, jobID string) error {
 		"DEPLOYMENT_NAME":              job.Deployment.Name,
 		"SERVER_URL":                   s.Cfg.PublicBaseURL,
 		"RUNNER_TOKEN":                 token,
+		"BACKUP_JOB_TIMEOUT_SECONDS":   fmt.Sprintf("%d", int(s.Cfg.BackupJobTimeout.Seconds())),
 		"CONVEX_SELF_HOSTED_URL":       convexURL,
 		"CONVEX_SELF_HOSTED_ADMIN_KEY": adminKey,
 		"INCLUDE_FILE_STORAGE":         fmt.Sprintf("%t", job.Deployment.IncludeFileStorage),
@@ -221,6 +222,97 @@ func (s Service) Launch(ctx context.Context, jobID string) error {
 	s.RecordLog(job.ID, "info", "Runner container started: "+shortID(res.ContainerID))
 	log.Printf("[jobs]\n  action  : backup.launch\n  step    : docker.started\n  job     : %s\n  container: %s\n  status  : %s", job.ID, res.ContainerID, job.Status)
 	return nil
+}
+
+func (s Service) RunTimeoutReaper(ctx context.Context, interval time.Duration) {
+	if interval <= 0 {
+		interval = 30 * time.Second
+	}
+	s.expireTimedOutAndLog(ctx)
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			s.expireTimedOutAndLog(ctx)
+		}
+	}
+}
+
+func (s Service) expireTimedOutAndLog(ctx context.Context) {
+	expired, err := s.ExpireTimedOut(ctx, time.Now().UTC())
+	if err != nil {
+		log.Printf("[jobs]\n  action  : timeout_reaper\n  result  : error\n  error   : %v", err)
+		return
+	}
+	if expired > 0 {
+		log.Printf("[jobs]\n  action  : timeout_reaper\n  result  : expired\n  jobs    : %d", expired)
+	}
+}
+
+func (s Service) ExpireTimedOut(ctx context.Context, now time.Time) (int, error) {
+	if s.Cfg.BackupJobTimeout <= 0 {
+		return 0, nil
+	}
+	cutoff := now.Add(-s.Cfg.BackupJobTimeout)
+	var candidates []db.BackupJob
+	if err := s.DB.Where("status IN ? AND started_at IS NOT NULL AND started_at <= ?", ActiveStates(), cutoff).Find(&candidates).Error; err != nil {
+		return 0, err
+	}
+	expired := 0
+	for _, job := range candidates {
+		message := fmt.Sprintf("Backup job timed out after %s", s.Cfg.BackupJobTimeout.Round(time.Second))
+		result := s.DB.Model(&db.BackupJob{}).
+			Where("id = ? AND status IN ?", job.ID, ActiveStates()).
+			Updates(map[string]any{
+				"status":        db.JobExpired,
+				"error_message": &message,
+				"finished_at":   now,
+				"updated_at":    now,
+			})
+		if result.Error != nil {
+			return expired, result.Error
+		}
+		if result.RowsAffected == 0 {
+			continue
+		}
+		if err := RevokeRunnerTokensForJob(s.DB, job.ID, now); err != nil {
+			return expired, err
+		}
+		job.Status = db.JobExpired
+		job.ErrorMessage = &message
+		job.FinishedAt = &now
+		job.UpdatedAt = now
+		s.RecordLog(job.ID, "error", message)
+		s.stopTimedOutContainer(ctx, job)
+		if s.Events != nil {
+			s.Events.Publish("backup_job.expired", job)
+		}
+		expired++
+	}
+	return expired, nil
+}
+
+func (s Service) stopTimedOutContainer(ctx context.Context, job db.BackupJob) {
+	if job.DockerContainerID == nil || s.Docker == nil {
+		return
+	}
+	stopCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	containerID := *job.DockerContainerID
+	if err := s.Docker.StopContainer(stopCtx, containerID, 10*time.Second); err != nil {
+		log.Printf("[jobs]\n  action  : timeout_reaper\n  step    : docker.stop.error\n  job     : %s\n  container: %s\n  error   : %v", job.ID, containerID, err)
+		s.RecordLog(job.ID, "warn", "Timed out runner container stop failed: "+err.Error())
+	}
+	if s.Cfg.KeepFailedContainers {
+		return
+	}
+	if err := s.Docker.RemoveContainer(stopCtx, containerID); err != nil {
+		log.Printf("[jobs]\n  action  : timeout_reaper\n  step    : docker.remove.error\n  job     : %s\n  container: %s\n  error   : %v", job.ID, containerID, err)
+		s.RecordLog(job.ID, "warn", "Timed out runner container remove failed: "+err.Error())
+	}
 }
 
 func (s Service) Transition(job *db.BackupJob, next string) error {

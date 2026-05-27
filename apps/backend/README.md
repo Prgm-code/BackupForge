@@ -50,6 +50,10 @@ If runner containers must reach services published on the Docker host during
 local development, set `RUNNER_ALLOW_HOST_GATEWAY=true`. Keep it disabled in
 production unless you have a documented admin-approved need for host egress.
 
+The server requires a reachable Docker engine by default. For UI or API-only
+development without real backup execution, set `ALLOW_MOCK_DOCKER=true`; never
+use that setting in production.
+
 Deployment `convex_url` values are accepted when they use `https` and do not
 point at localhost, private, or link-local targets. For intentional private
 self-hosted Convex endpoints, set `ALLOW_PRIVATE_CONVEX_URLS=true`.

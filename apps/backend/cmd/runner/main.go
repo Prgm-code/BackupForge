@@ -12,8 +12,18 @@ import (
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	if err := runner.Run(ctx, runner.LoadConfig()); err != nil {
-		log.Print(err)
+	cfg := runner.LoadConfig()
+	if cfg.JobTimeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, cfg.JobTimeout)
+		defer cancel()
+	}
+	if err := runner.Run(ctx, cfg); err != nil {
+		if ctx.Err() == context.DeadlineExceeded {
+			log.Printf("backup timed out after %s: %v", cfg.JobTimeout, err)
+		} else {
+			log.Print(err)
+		}
 		os.Exit(1)
 	}
 }

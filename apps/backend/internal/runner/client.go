@@ -6,15 +6,16 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 )
 
 type CallbackClient struct {
-	cfg Config
+	cfg  Config
 	http *http.Client
 }
 
 func NewCallbackClient(cfg Config) CallbackClient {
-	return CallbackClient{cfg: cfg, http: http.DefaultClient}
+	return CallbackClient{cfg: cfg, http: &http.Client{Timeout: 15 * time.Second}}
 }
 
 func (c CallbackClient) Progress(status, message string) {
@@ -37,11 +38,15 @@ func (c CallbackClient) post(endpoint string, body any) error {
 	payload, _ := json.Marshal(body)
 	url := strings.TrimRight(c.cfg.ServerURL, "/") + "/api/runner/jobs/" + c.cfg.JobID + "/" + endpoint
 	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(payload))
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+c.cfg.RunnerToken)
 	resp, err := c.http.Do(req)
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
 		return fmt.Errorf("callback %s failed: %s", endpoint, resp.Status)

@@ -3,6 +3,7 @@ package runner
 import (
 	"os"
 	"strconv"
+	"time"
 )
 
 type Config struct {
@@ -23,6 +24,7 @@ type Config struct {
 	S3ForcePathStyle   bool
 	WorkDir            string
 	Cleanup            bool
+	JobTimeout         time.Duration
 }
 
 func LoadConfig() Config {
@@ -44,6 +46,7 @@ func LoadConfig() Config {
 		S3ForcePathStyle:   boolEnv("S3_FORCE_PATH_STYLE", true),
 		WorkDir:            getenv("RUNNER_WORKDIR", "/work"),
 		Cleanup:            boolEnv("RUNNER_CLEANUP", true),
+		JobTimeout:         secondsEnv("BACKUP_JOB_TIMEOUT_SECONDS", 0),
 	}
 }
 
@@ -64,4 +67,16 @@ func boolEnv(k string, fallback bool) bool {
 		return fallback
 	}
 	return b
+}
+
+func secondsEnv(k string, fallback int) time.Duration {
+	v := os.Getenv(k)
+	if v == "" {
+		return time.Duration(fallback) * time.Second
+	}
+	seconds, err := strconv.Atoi(v)
+	if err != nil || seconds <= 0 {
+		return time.Duration(fallback) * time.Second
+	}
+	return time.Duration(seconds) * time.Second
 }

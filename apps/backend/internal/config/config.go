@@ -30,6 +30,7 @@ type Config struct {
 	BackupJobTimeout       time.Duration
 	KeepFailedContainers   bool
 	RunnerAllowHostGateway bool
+	AllowMockDocker        bool
 
 	SchedulerEnabled                  bool
 	SchedulerTick                     time.Duration
@@ -91,6 +92,7 @@ func Load() Config {
 		BackupJobTimeout:       seconds("BACKUP_JOB_TIMEOUT_SECONDS", 3600),
 		KeepFailedContainers:   boolEnv("KEEP_FAILED_CONTAINERS", false),
 		RunnerAllowHostGateway: boolEnv("RUNNER_ALLOW_HOST_GATEWAY", false),
+		AllowMockDocker:        boolEnv("ALLOW_MOCK_DOCKER", false),
 
 		SchedulerEnabled:                  boolEnv("SCHEDULER_ENABLED", true),
 		SchedulerTick:                     seconds("SCHEDULER_TICK_SECONDS", 30),

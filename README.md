@@ -347,8 +347,10 @@ Important groups:
 - `HTTP_ADDR`, `PUBLIC_BASE_URL`, and `ALLOWED_ORIGINS` configure HTTP serving
   and browser access.
 - `DATA_DIR` and `DATABASE_PATH` configure SQLite persistence.
-- `DOCKER_HOST`, `RUNNER_IMAGE`, and timeout/concurrency values configure local
-  runner orchestration.
+- `DOCKER_HOST`, `RUNNER_IMAGE`, `BACKUP_JOB_TIMEOUT_SECONDS`, and
+  timeout/concurrency values configure local runner orchestration.
+- `ALLOW_MOCK_DOCKER` defaults to `false`; use it only for development without
+  real backup execution.
 - `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, and
   related values configure artifact storage.
 - `SESSION_SECRET`, `SESSION_COOKIE_NAME`, and session TTL values configure
@@ -475,6 +477,8 @@ local compose examples. A hardened production deployment should include:
 - A real S3-compatible bucket with lifecycle and access policies.
 - Strong `SESSION_SECRET` and `SECRETS_ENCRYPTION_KEY` values.
 - `APP_ENV=production`.
+- `ALLOW_MOCK_DOCKER=false`; production must fail fast if Docker is not
+  reachable.
 - `PUBLIC_BASE_URL` set to the public HTTPS origin.
 - `ALLOWED_ORIGINS` restricted to trusted origins.
 - Secure cookie settings, preferably with the `__Host-backup_session` cookie
