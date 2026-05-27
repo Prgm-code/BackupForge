@@ -15,22 +15,35 @@ import (
 )
 
 type Client struct {
-	cfg config.Config
-	mc  *minio.Client
+	cfg       config.Config
+	mc        *minio.Client
+	presigner *minio.Client
 }
 
 func New(cfg config.Config) (*Client, error) {
-	endpoint := strings.TrimPrefix(strings.TrimPrefix(cfg.S3Endpoint, "http://"), "https://")
-	secure := strings.HasPrefix(cfg.S3Endpoint, "https://")
-	mc, err := minio.New(endpoint, &minio.Options{
+	mc, err := newMinioClient(cfg.S3Endpoint, cfg)
+	if err != nil {
+		return nil, err
+	}
+	presignEndpoint := cfg.S3Endpoint
+	if cfg.S3PublicEndpoint != "" {
+		presignEndpoint = cfg.S3PublicEndpoint
+	}
+	presigner, err := newMinioClient(presignEndpoint, cfg)
+	if err != nil {
+		return nil, err
+	}
+	return &Client{cfg: cfg, mc: mc, presigner: presigner}, nil
+}
+
+func newMinioClient(rawEndpoint string, cfg config.Config) (*minio.Client, error) {
+	endpoint := strings.TrimPrefix(strings.TrimPrefix(rawEndpoint, "http://"), "https://")
+	secure := strings.HasPrefix(rawEndpoint, "https://")
+	return minio.New(endpoint, &minio.Options{
 		Creds:  credentials.NewStaticV4(cfg.S3AccessKeyID, cfg.S3SecretAccessKey, ""),
 		Secure: secure,
 		Region: cfg.S3Region,
 	})
-	if err != nil {
-		return nil, err
-	}
-	return &Client{cfg: cfg, mc: mc}, nil
 }
 
 func BuildPrefix(s3Prefix, projectID, deploymentID, jobID string, at time.Time) string {
@@ -53,7 +66,7 @@ func (c *Client) Upload(ctx context.Context, key, contentType string, r io.Reade
 
 func (c *Client) PresignedGet(ctx context.Context, key string, ttl time.Duration) (string, time.Time, error) {
 	exp := time.Now().UTC().Add(ttl)
-	u, err := c.mc.PresignedGetObject(ctx, c.cfg.S3Bucket, key, ttl, url.Values{})
+	u, err := c.presigner.PresignedGetObject(ctx, c.cfg.S3Bucket, key, ttl, url.Values{})
 	if err != nil {
 		return "", time.Time{}, err
 	}

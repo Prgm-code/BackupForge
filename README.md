@@ -364,6 +364,7 @@ The root compose file defaults to local MinIO:
 
 ```yaml
 S3_ENDPOINT: http://minio:9000
+S3_PUBLIC_ENDPOINT: http://localhost:9000
 S3_REGION: us-east-1
 S3_BUCKET: convex-backups
 S3_ACCESS_KEY_ID: minioadmin
@@ -371,12 +372,49 @@ S3_SECRET_ACCESS_KEY: minioadmin
 S3_FORCE_PATH_STYLE: "true"
 ```
 
+`S3_ENDPOINT` is the endpoint used by the backend and runner containers.
+`S3_PUBLIC_ENDPOINT` is used only for signed download URLs returned to the
+browser. In local Docker Compose, this must be `http://localhost:9000`; using
+`http://minio:9000` in the browser will fail because `minio` is only resolvable
+inside Docker.
+
+When deploying the compose stack on a non-local host and still using the bundled
+MinIO service, `S3_PUBLIC_ENDPOINT` must be the URL that users' browsers can
+reach from outside the Docker host. Do not leave it as `localhost` unless the
+browser is running on the same machine as Docker.
+
+Examples:
+
+```yaml
+# Local development on the same machine.
+S3_ENDPOINT: http://minio:9000
+S3_PUBLIC_ENDPOINT: http://localhost:9000
+```
+
+```yaml
+# Remote server reached by IP.
+S3_ENDPOINT: http://minio:9000
+S3_PUBLIC_ENDPOINT: http://203.0.113.10:9000
+```
+
+```yaml
+# Remote server behind TLS/reverse proxy.
+S3_ENDPOINT: http://minio:9000
+S3_PUBLIC_ENDPOINT: https://minio.example.com
+```
+
+The public MinIO endpoint must route to the same bucket and credentials used by
+`S3_ENDPOINT`, because the host is part of the signed URL. If the URL is signed
+for `minio:9000` or `localhost:9000` but opened from another machine, downloads
+will fail.
+
 To use AWS S3, create a bucket and an access key with permission to read and
 write objects in that bucket. Then change the `backup-server.environment`
 values in `docker-compose.yml`:
 
 ```yaml
 S3_ENDPOINT: https://s3.us-east-1.amazonaws.com
+S3_PUBLIC_ENDPOINT:
 S3_REGION: us-east-1
 S3_BUCKET: your-backupforge-bucket
 S3_ACCESS_KEY_ID: your-access-key-id
@@ -406,6 +444,7 @@ Then set:
 
 ```yaml
 S3_ENDPOINT: https://<ACCOUNT_ID>.r2.cloudflarestorage.com
+S3_PUBLIC_ENDPOINT:
 S3_REGION: auto
 S3_BUCKET: your-r2-bucket
 S3_ACCESS_KEY_ID: your-r2-access-key-id

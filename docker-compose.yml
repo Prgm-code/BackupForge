@@ -64,6 +64,7 @@ services:
       MAX_CONCURRENT_BACKUPS: "2"
       MAX_CONCURRENT_BACKUPS_PER_DEPLOYMENT: "1"
       S3_ENDPOINT: http://minio:9000
+      S3_PUBLIC_ENDPOINT: http://localhost:9000
       S3_PRESIGNED_URL_TTL_SECONDS: "900"
       S3_REGION: us-east-1
       S3_BUCKET: convex-backups

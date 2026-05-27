@@ -37,6 +37,7 @@ type Config struct {
 	MaxConcurrentBackupsPerDeployment int
 
 	S3Endpoint        string
+	S3PublicEndpoint  string
 	S3Region          string
 	S3Bucket          string
 	S3Prefix          string
@@ -97,6 +98,7 @@ func Load() Config {
 		MaxConcurrentBackupsPerDeployment: intEnv("MAX_CONCURRENT_BACKUPS_PER_DEPLOYMENT", 1),
 
 		S3Endpoint:        env("S3_ENDPOINT", "http://minio:9000"),
+		S3PublicEndpoint:  env("S3_PUBLIC_ENDPOINT", ""),
 		S3Region:          env("S3_REGION", "us-east-1"),
 		S3Bucket:          env("S3_BUCKET", "convex-backups"),
 		S3Prefix:          env("S3_PREFIX", ""),
