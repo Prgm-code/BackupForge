@@ -3,16 +3,20 @@ package db
 import "time"
 
 const (
-	JobQueued     = "queued"
-	JobClaimed    = "claimed"
-	JobPreparing  = "preparing"
-	JobExporting  = "exporting"
-	JobUploading  = "uploading"
-	JobVerifying  = "verifying"
-	JobCompleted  = "completed"
-	JobFailed     = "failed"
-	JobCancelled  = "cancelled"
-	JobExpired    = "expired"
+	RoleAdmin    = "admin"
+	RoleOperator = "operator"
+	RoleViewer   = "viewer"
+
+	JobQueued    = "queued"
+	JobClaimed   = "claimed"
+	JobPreparing = "preparing"
+	JobExporting = "exporting"
+	JobUploading = "uploading"
+	JobVerifying = "verifying"
+	JobCompleted = "completed"
+	JobFailed    = "failed"
+	JobCancelled = "cancelled"
+	JobExpired   = "expired"
 
 	ArtifactBackupZip    = "backup_zip"
 	ArtifactManifestJSON = "manifest_json"
@@ -27,6 +31,7 @@ type User struct {
 	Role         string `gorm:"not null;default:admin"`
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	DisabledAt   *time.Time `gorm:"index"`
 }
 
 type Session struct {
@@ -81,7 +86,7 @@ type BackupPolicy struct {
 	Timezone       string `gorm:"not null;default:UTC"`
 	RetentionCount int    `gorm:"not null;default:7"`
 	RetentionDays  *int
-	MaxConcurrent  int `gorm:"not null;default:1"`
+	MaxConcurrent  int       `gorm:"not null;default:1"`
 	NextRunAt      time.Time `gorm:"index;not null"`
 	LastRunAt      *time.Time
 	CreatedAt      time.Time
@@ -90,8 +95,8 @@ type BackupPolicy struct {
 }
 
 type BackupJob struct {
-	ID                string `gorm:"primaryKey"`
-	DeploymentID      string `gorm:"index;not null"`
+	ID                string  `gorm:"primaryKey"`
+	DeploymentID      string  `gorm:"index;not null"`
 	PolicyID          *string `gorm:"index"`
 	Source            string  `gorm:"not null;default:manual"`
 	Status            string  `gorm:"index;not null"`
@@ -107,9 +112,9 @@ type BackupJob struct {
 }
 
 type RunnerToken struct {
-	ID        string `gorm:"primaryKey"`
-	JobID     string `gorm:"uniqueIndex;not null"`
-	TokenHash string `gorm:"uniqueIndex;not null"`
+	ID        string    `gorm:"primaryKey"`
+	JobID     string    `gorm:"uniqueIndex;not null"`
+	TokenHash string    `gorm:"uniqueIndex;not null"`
 	ExpiresAt time.Time `gorm:"index;not null"`
 	UsedAt    *time.Time
 	RevokedAt *time.Time
@@ -131,22 +136,22 @@ type BackupArtifact struct {
 }
 
 type JobLog struct {
-	ID        string `gorm:"primaryKey"`
-	JobID     string `gorm:"index;not null"`
-	Level     string `gorm:"not null;default:info"`
-	Message   string `gorm:"not null"`
+	ID        string    `gorm:"primaryKey"`
+	JobID     string    `gorm:"index;not null"`
+	Level     string    `gorm:"not null;default:info"`
+	Message   string    `gorm:"not null"`
 	CreatedAt time.Time `gorm:"index;not null"`
 }
 
 type NotificationEvent struct {
-	ID            string `gorm:"primaryKey"`
-	Type          string `gorm:"not null"`
-	Status        string `gorm:"index;not null;default:pending"`
-	Recipient     string `gorm:"not null"`
-	Subject       string `gorm:"not null"`
-	Body          string `gorm:"not null"`
-	Attempt       int    `gorm:"not null;default:0"`
-	MaxAttempts   int    `gorm:"not null;default:5"`
+	ID            string    `gorm:"primaryKey"`
+	Type          string    `gorm:"not null"`
+	Status        string    `gorm:"index;not null;default:pending"`
+	Recipient     string    `gorm:"not null"`
+	Subject       string    `gorm:"not null"`
+	Body          string    `gorm:"not null"`
+	Attempt       int       `gorm:"not null;default:0"`
+	MaxAttempts   int       `gorm:"not null;default:5"`
 	NextAttemptAt time.Time `gorm:"index;not null"`
 	LastError     *string
 	CreatedAt     time.Time
@@ -154,12 +159,12 @@ type NotificationEvent struct {
 }
 
 type AuditLog struct {
-	ID          string `gorm:"primaryKey"`
-	ActorType   string
-	ActorUserID *string
-	Action      string `gorm:"not null"`
-	TargetType  string `gorm:"not null"`
-	TargetID    *string
+	ID           string `gorm:"primaryKey"`
+	ActorType    string
+	ActorUserID  *string
+	Action       string `gorm:"not null"`
+	TargetType   string `gorm:"not null"`
+	TargetID     *string
 	MetadataJSON *string
 	CreatedAt    time.Time
 }

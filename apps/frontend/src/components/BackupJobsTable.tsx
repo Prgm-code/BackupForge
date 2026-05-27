@@ -18,10 +18,12 @@ export function BackupJobsTable({
 	jobs,
 	deployments = [],
 	pageSize = 10,
+	canDownload = true,
 }: {
 	jobs: BackupWithArtifacts[];
 	deployments?: Deployment[];
 	pageSize?: number;
+	canDownload?: boolean;
 }) {
 	const [page, setPage] = useState(1);
 	const [downloadError, setDownloadError] = useState("");
@@ -35,6 +37,9 @@ export function BackupJobsTable({
 	const endItem = Math.min(currentPage * pageSize, jobs.length);
 
 	async function downloadBackup(jobId: string) {
+		if (!canDownload) {
+			return;
+		}
 		setDownloadError("");
 		try {
 			const response = await api.downloadUrl(jobId, "backup_zip");
@@ -98,7 +103,12 @@ export function BackupJobsTable({
 													type="button"
 													className="icon-btn btn-ghost"
 													aria-label={`Download ${fileName(downloadableArtifact.ObjectKey)}`}
-													title="Download backup zip"
+													title={
+														canDownload
+															? "Download backup zip"
+															: "Your role cannot download artifacts"
+													}
+													disabled={!canDownload}
 													onClick={() => downloadBackup(job.ID)}
 												>
 													<Download size={16} />

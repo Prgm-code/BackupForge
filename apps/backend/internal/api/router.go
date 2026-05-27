@@ -9,6 +9,7 @@ import (
 
 	"backup-forge-orchestrator/internal/auth"
 	"backup-forge-orchestrator/internal/config"
+	"backup-forge-orchestrator/internal/db"
 	"backup-forge-orchestrator/internal/events"
 	"backup-forge-orchestrator/internal/jobs"
 	"backup-forge-orchestrator/internal/secrets"
@@ -45,35 +46,43 @@ func NewRouter(s *Server) http.Handler {
 		pr.Get("/api/auth/me", s.trace("auth.me", s.me))
 		pr.Get("/api/auth/sessions", s.trace("auth.sessions.list", s.sessions))
 		pr.Delete("/api/auth/sessions/{id}", s.trace("auth.sessions.revoke", s.revokeSession))
+		pr.Post("/api/auth/password", s.trace("auth.password.change", s.changePassword))
 		pr.Get("/api/events", s.trace("events.stream", s.Events.ServeHTTP))
 
+		pr.Get("/api/users", s.requireAnyRole(db.RoleAdmin)(s.trace("users.list", s.listUsers)))
+		pr.Post("/api/users", s.requireAnyRole(db.RoleAdmin)(s.trace("users.create", s.createUser)))
+		pr.Patch("/api/users/{id}", s.requireAnyRole(db.RoleAdmin)(s.trace("users.update", s.updateUser)))
+		pr.Post("/api/users/{id}/password", s.requireAnyRole(db.RoleAdmin)(s.trace("users.password.reset", s.resetUserPassword)))
+		pr.Post("/api/users/{id}/disable", s.requireAnyRole(db.RoleAdmin)(s.trace("users.disable", s.disableUser)))
+		pr.Post("/api/users/{id}/enable", s.requireAnyRole(db.RoleAdmin)(s.trace("users.enable", s.enableUser)))
+
 		pr.Get("/api/projects", s.trace("projects.list", s.listProjects))
-		pr.Post("/api/projects", s.trace("projects.create", s.createProject))
+		pr.Post("/api/projects", s.requireAnyRole(db.RoleAdmin, db.RoleOperator)(s.trace("projects.create", s.createProject)))
 		pr.Get("/api/projects/{id}", s.trace("projects.get", s.getProject))
-		pr.Patch("/api/projects/{id}", s.trace("projects.update", s.updateProject))
-		pr.Delete("/api/projects/{id}", s.trace("projects.delete", s.deleteProject))
+		pr.Patch("/api/projects/{id}", s.requireAnyRole(db.RoleAdmin, db.RoleOperator)(s.trace("projects.update", s.updateProject)))
+		pr.Delete("/api/projects/{id}", s.requireAnyRole(db.RoleAdmin, db.RoleOperator)(s.trace("projects.delete", s.deleteProject)))
 
 		pr.Get("/api/deployments", s.trace("deployments.list", s.listDeployments))
-		pr.Post("/api/deployments", s.trace("deployments.create", s.createDeployment))
+		pr.Post("/api/deployments", s.requireAnyRole(db.RoleAdmin, db.RoleOperator)(s.trace("deployments.create", s.createDeployment)))
 		pr.Get("/api/deployments/{id}", s.trace("deployments.get", s.getDeployment))
-		pr.Patch("/api/deployments/{id}", s.trace("deployments.update", s.updateDeployment))
-		pr.Delete("/api/deployments/{id}", s.trace("deployments.delete", s.deleteDeployment))
+		pr.Patch("/api/deployments/{id}", s.requireAnyRole(db.RoleAdmin, db.RoleOperator)(s.trace("deployments.update", s.updateDeployment)))
+		pr.Delete("/api/deployments/{id}", s.requireAnyRole(db.RoleAdmin, db.RoleOperator)(s.trace("deployments.delete", s.deleteDeployment)))
 
 		pr.Get("/api/deployments/{id}/policies", s.trace("policies.list", s.listPolicies))
-		pr.Post("/api/deployments/{id}/policies", s.trace("policies.create", s.createPolicy))
+		pr.Post("/api/deployments/{id}/policies", s.requireAnyRole(db.RoleAdmin, db.RoleOperator)(s.trace("policies.create", s.createPolicy)))
 		pr.Get("/api/policies/{id}", s.trace("policies.get", s.getPolicy))
-		pr.Patch("/api/policies/{id}", s.trace("policies.update", s.updatePolicy))
-		pr.Delete("/api/policies/{id}", s.trace("policies.delete", s.deletePolicy))
-		pr.Post("/api/policies/{id}/enable", s.trace("policies.enable", s.enablePolicy))
-		pr.Post("/api/policies/{id}/disable", s.trace("policies.disable", s.disablePolicy))
+		pr.Patch("/api/policies/{id}", s.requireAnyRole(db.RoleAdmin, db.RoleOperator)(s.trace("policies.update", s.updatePolicy)))
+		pr.Delete("/api/policies/{id}", s.requireAnyRole(db.RoleAdmin, db.RoleOperator)(s.trace("policies.delete", s.deletePolicy)))
+		pr.Post("/api/policies/{id}/enable", s.requireAnyRole(db.RoleAdmin, db.RoleOperator)(s.trace("policies.enable", s.enablePolicy)))
+		pr.Post("/api/policies/{id}/disable", s.requireAnyRole(db.RoleAdmin, db.RoleOperator)(s.trace("policies.disable", s.disablePolicy)))
 		pr.Get("/api/policies/{id}/runs", s.trace("policies.runs", s.listPolicyRuns))
 
-		pr.Post("/api/deployments/{id}/backups", s.trace("backups.create", s.createBackup))
+		pr.Post("/api/deployments/{id}/backups", s.requireAnyRole(db.RoleAdmin, db.RoleOperator)(s.trace("backups.create", s.createBackup)))
 		pr.Get("/api/deployments/{id}/backups", s.trace("backups.list_by_deployment", s.listDeploymentBackups))
 		pr.Get("/api/backups/{id}", s.trace("backups.get", s.getBackup))
 		pr.Get("/api/backups/{id}/logs", s.trace("backups.logs", s.listBackupLogs))
-		pr.Get("/api/backups/{id}/download-url", s.trace("backups.download_url", s.downloadURL))
-		pr.Post("/api/backups/{id}/cancel", s.trace("backups.cancel", s.cancelBackup))
+		pr.Get("/api/backups/{id}/download-url", s.requireAnyRole(db.RoleAdmin, db.RoleOperator)(s.trace("backups.download_url", s.downloadURL)))
+		pr.Post("/api/backups/{id}/cancel", s.requireAnyRole(db.RoleAdmin, db.RoleOperator)(s.trace("backups.cancel", s.cancelBackup)))
 	})
 
 	r.Post("/api/runner/jobs/{id}/progress", s.trace("runner.progress", s.runnerProgress))
@@ -209,4 +218,25 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r.WithContext(auth.WithIdentity(r.Context(), user, sess)))
 	})
+}
+
+func (s *Server) requireAnyRole(roles ...string) func(http.HandlerFunc) http.HandlerFunc {
+	allowed := map[string]struct{}{}
+	for _, role := range roles {
+		allowed[role] = struct{}{}
+	}
+	return func(next http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			user, ok := auth.UserFromContext(r.Context())
+			if !ok {
+				writeError(w, http.StatusUnauthorized, "unauthorized", "Unauthorized")
+				return
+			}
+			if _, ok := allowed[user.Role]; !ok {
+				writeError(w, http.StatusForbidden, "forbidden", "Forbidden")
+				return
+			}
+			next.ServeHTTP(w, r)
+		}
+	}
 }

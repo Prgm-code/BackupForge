@@ -15,7 +15,9 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as DeploymentsRouteImport } from './routes/deployments'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as SettingsUsersRouteImport } from './routes/settings/users'
 import { Route as SettingsSessionsRouteImport } from './routes/settings/sessions'
+import { Route as SettingsAccountRouteImport } from './routes/settings/account'
 import { Route as DeploymentsDeploymentIdRouteImport } from './routes/deployments_.$deploymentId'
 import { Route as BackupsBackupIdRouteImport } from './routes/backups/$backupId'
 import { Route as DeploymentsDeploymentIdCronsRouteImport } from './routes/deployments_.$deploymentId_.crons'
@@ -50,9 +52,19 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsUsersRoute = SettingsUsersRouteImport.update({
+  id: '/settings/users',
+  path: '/settings/users',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsSessionsRoute = SettingsSessionsRouteImport.update({
   id: '/settings/sessions',
   path: '/settings/sessions',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsAccountRoute = SettingsAccountRouteImport.update({
+  id: '/settings/account',
+  path: '/settings/account',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DeploymentsDeploymentIdRoute = DeploymentsDeploymentIdRouteImport.update({
@@ -81,7 +93,9 @@ export interface FileRoutesByFullPath {
   '/setup': typeof SetupRoute
   '/backups/$backupId': typeof BackupsBackupIdRoute
   '/deployments/$deploymentId': typeof DeploymentsDeploymentIdRoute
+  '/settings/account': typeof SettingsAccountRoute
   '/settings/sessions': typeof SettingsSessionsRoute
+  '/settings/users': typeof SettingsUsersRoute
   '/deployments/$deploymentId/crons': typeof DeploymentsDeploymentIdCronsRoute
 }
 export interface FileRoutesByTo {
@@ -93,7 +107,9 @@ export interface FileRoutesByTo {
   '/setup': typeof SetupRoute
   '/backups/$backupId': typeof BackupsBackupIdRoute
   '/deployments/$deploymentId': typeof DeploymentsDeploymentIdRoute
+  '/settings/account': typeof SettingsAccountRoute
   '/settings/sessions': typeof SettingsSessionsRoute
+  '/settings/users': typeof SettingsUsersRoute
   '/deployments/$deploymentId/crons': typeof DeploymentsDeploymentIdCronsRoute
 }
 export interface FileRoutesById {
@@ -106,7 +122,9 @@ export interface FileRoutesById {
   '/setup': typeof SetupRoute
   '/backups/$backupId': typeof BackupsBackupIdRoute
   '/deployments_/$deploymentId': typeof DeploymentsDeploymentIdRoute
+  '/settings/account': typeof SettingsAccountRoute
   '/settings/sessions': typeof SettingsSessionsRoute
+  '/settings/users': typeof SettingsUsersRoute
   '/deployments_/$deploymentId_/crons': typeof DeploymentsDeploymentIdCronsRoute
 }
 export interface FileRouteTypes {
@@ -120,7 +138,9 @@ export interface FileRouteTypes {
     | '/setup'
     | '/backups/$backupId'
     | '/deployments/$deploymentId'
+    | '/settings/account'
     | '/settings/sessions'
+    | '/settings/users'
     | '/deployments/$deploymentId/crons'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -132,7 +152,9 @@ export interface FileRouteTypes {
     | '/setup'
     | '/backups/$backupId'
     | '/deployments/$deploymentId'
+    | '/settings/account'
     | '/settings/sessions'
+    | '/settings/users'
     | '/deployments/$deploymentId/crons'
   id:
     | '__root__'
@@ -144,7 +166,9 @@ export interface FileRouteTypes {
     | '/setup'
     | '/backups/$backupId'
     | '/deployments_/$deploymentId'
+    | '/settings/account'
     | '/settings/sessions'
+    | '/settings/users'
     | '/deployments_/$deploymentId_/crons'
   fileRoutesById: FileRoutesById
 }
@@ -157,7 +181,9 @@ export interface RootRouteChildren {
   SetupRoute: typeof SetupRoute
   BackupsBackupIdRoute: typeof BackupsBackupIdRoute
   DeploymentsDeploymentIdRoute: typeof DeploymentsDeploymentIdRoute
+  SettingsAccountRoute: typeof SettingsAccountRoute
   SettingsSessionsRoute: typeof SettingsSessionsRoute
+  SettingsUsersRoute: typeof SettingsUsersRoute
   DeploymentsDeploymentIdCronsRoute: typeof DeploymentsDeploymentIdCronsRoute
 }
 
@@ -205,11 +231,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings/users': {
+      id: '/settings/users'
+      path: '/settings/users'
+      fullPath: '/settings/users'
+      preLoaderRoute: typeof SettingsUsersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings/sessions': {
       id: '/settings/sessions'
       path: '/settings/sessions'
       fullPath: '/settings/sessions'
       preLoaderRoute: typeof SettingsSessionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/account': {
+      id: '/settings/account'
+      path: '/settings/account'
+      fullPath: '/settings/account'
+      preLoaderRoute: typeof SettingsAccountRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/deployments_/$deploymentId': {
@@ -245,7 +285,9 @@ const rootRouteChildren: RootRouteChildren = {
   SetupRoute: SetupRoute,
   BackupsBackupIdRoute: BackupsBackupIdRoute,
   DeploymentsDeploymentIdRoute: DeploymentsDeploymentIdRoute,
+  SettingsAccountRoute: SettingsAccountRoute,
   SettingsSessionsRoute: SettingsSessionsRoute,
+  SettingsUsersRoute: SettingsUsersRoute,
   DeploymentsDeploymentIdCronsRoute: DeploymentsDeploymentIdCronsRoute,
 }
 export const routeTree = rootRouteImport

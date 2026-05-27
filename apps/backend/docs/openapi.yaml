@@ -138,6 +138,14 @@ paths:
     get:
       tags: [Auth]
       summary: List active sessions for the current user
+      parameters:
+        - name: scope
+          in: query
+          schema:
+            type: string
+            enum: [mine, all]
+            default: mine
+          description: all requires the admin role.
       responses:
         "200":
           description: Active sessions.
@@ -149,6 +157,8 @@ paths:
                   $ref: "#/components/schemas/Session"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /api/auth/sessions/{id}:
     delete:
       tags: [Auth]
@@ -160,6 +170,142 @@ paths:
           $ref: "#/components/responses/OKStatus"
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /api/auth/password:
+    post:
+      tags: [Auth]
+      summary: Change the current user's password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePasswordRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/OKStatus"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/users:
+    get:
+      tags: [Users]
+      summary: List users
+      description: Requires admin role.
+      responses:
+        "200":
+          description: Users.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/User"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [Users]
+      summary: Create a user
+      description: Requires admin role.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUserRequest"
+      responses:
+        "201":
+          description: User created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /api/users/{id}:
+    patch:
+      tags: [Users]
+      summary: Update a user
+      description: Requires admin role.
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUserRequest"
+      responses:
+        "200":
+          description: User updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/users/{id}/password:
+    post:
+      tags: [Users]
+      summary: Reset a user's password
+      description: Requires admin role.
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResetUserPasswordRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/OKStatus"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/users/{id}/disable:
+    post:
+      tags: [Users]
+      summary: Disable a user
+      description: Requires admin role and revokes active sessions.
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: User disabled.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /api/users/{id}/enable:
+    post:
+      tags: [Users]
+      summary: Enable a user
+      description: Requires admin role.
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: User enabled.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/events:
     get:
       tags: [Events]
@@ -658,6 +804,12 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
+    Forbidden:
+      description: Authenticated user does not have permission.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
     NotFound:
       description: Resource not found.
       content:
@@ -717,7 +869,7 @@ components:
           format: password
     User:
       type: object
-      required: [id, email, role]
+      required: [id, email, role, created_at, updated_at]
       properties:
         id:
           type: string
@@ -731,10 +883,18 @@ components:
             - "null"
         role:
           type: string
-          example: admin
+          enum: [admin, operator, viewer]
+        created_at:
+          $ref: "#/components/schemas/Timestamp"
+        updated_at:
+          $ref: "#/components/schemas/Timestamp"
+        disabled_at:
+          anyOf:
+            - $ref: "#/components/schemas/Timestamp"
+            - type: "null"
     Session:
       type: object
-      required: [id, user_id, user_agent, ip_address, expires_at, created_at]
+      required: [id, user_id, user_agent, ip_address, expires_at, created_at, current]
       properties:
         id:
           type: string
@@ -742,9 +902,10 @@ components:
         user_id:
           type: string
           format: uuid
-        token_hash:
-          type: string
-          description: Present in the current API response; clients should not depend on it long-term.
+        user:
+          anyOf:
+            - $ref: "#/components/schemas/User"
+            - type: "null"
         user_agent:
           type: string
         ip_address:
@@ -761,6 +922,54 @@ components:
           anyOf:
             - $ref: "#/components/schemas/Timestamp"
             - type: "null"
+        current:
+          type: boolean
+    ChangePasswordRequest:
+      type: object
+      required: [current_password, new_password]
+      properties:
+        current_password:
+          type: string
+          format: password
+        new_password:
+          type: string
+          format: password
+          minLength: 8
+    CreateUserRequest:
+      type: object
+      required: [email, password, role]
+      properties:
+        email:
+          type: string
+          format: email
+        name:
+          type: string
+        password:
+          type: string
+          format: password
+          minLength: 8
+        role:
+          type: string
+          enum: [admin, operator, viewer]
+    UpdateUserRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+        name:
+          type: string
+        role:
+          type: string
+          enum: [admin, operator, viewer]
+    ResetUserPasswordRequest:
+      type: object
+      required: [password]
+      properties:
+        password:
+          type: string
+          format: password
+          minLength: 8
     ProjectRequest:
       type: object
       required: [name]

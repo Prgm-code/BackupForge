@@ -12,8 +12,13 @@ import { Skeleton } from "../components/ui/Skeleton";
 import { Table } from "../components/ui/Table";
 import type { Project } from "../lib/api/types";
 import { formatDate } from "../lib/format";
+import { canWriteResources } from "../lib/permissions";
 import { queryErrorMessage } from "../lib/query/errors";
-import { useDeploymentsQuery, useProjectsQuery } from "../lib/query/hooks";
+import {
+	useDeploymentsQuery,
+	useMeQuery,
+	useProjectsQuery,
+} from "../lib/query/hooks";
 import {
 	useCreateProjectMutation,
 	useDeleteProjectMutation,
@@ -24,6 +29,7 @@ export const Route = createFileRoute("/projects")({ component: ProjectsRoute });
 
 function ProjectsRoute() {
 	const projectsQuery = useProjectsQuery();
+	const meQuery = useMeQuery();
 	const deploymentsQuery = useDeploymentsQuery();
 	const createProject = useCreateProjectMutation();
 	const updateProject = useUpdateProjectMutation();
@@ -34,6 +40,7 @@ function ProjectsRoute() {
 	const [mutationError, setMutationError] = useState("");
 	const projects = projectsQuery.data ?? [];
 	const deployments = deploymentsQuery.data ?? [];
+	const canWrite = canWriteResources(meQuery.data);
 	const loading = projectsQuery.isLoading || deploymentsQuery.isLoading;
 	const error =
 		mutationError ||
@@ -63,16 +70,18 @@ function ProjectsRoute() {
 					<p className="eyebrow">Inventory</p>
 					<h2>Projects</h2>
 				</div>
-				<Button
-					icon={<Plus size={16} />}
-					variant="primary"
-					onClick={() => setShowForm(true)}
-				>
-					New project
-				</Button>
+				{canWrite ? (
+					<Button
+						icon={<Plus size={16} />}
+						variant="primary"
+						onClick={() => setShowForm(true)}
+					>
+						New project
+					</Button>
+				) : null}
 			</div>
 			<ErrorNotice message={error} />
-			{showForm || editing ? (
+			{canWrite && (showForm || editing) ? (
 				<section className="panel">
 					<ProjectForm
 						project={editing}
@@ -97,7 +106,7 @@ function ProjectsRoute() {
 								<th>Deployments</th>
 								<th>Created</th>
 								<th>Updated</th>
-								<th>Actions</th>
+								{canWrite ? <th>Actions</th> : null}
 							</tr>
 						</thead>
 						<tbody>
@@ -113,21 +122,23 @@ function ProjectsRoute() {
 									</td>
 									<td>{formatDate(project.CreatedAt)}</td>
 									<td>{formatDate(project.UpdatedAt)}</td>
-									<td>
-										<div className="row-actions">
-											<IconButton
-												label="Edit project"
-												icon={<Edit size={15} />}
-												onClick={() => setEditing(project)}
-											/>
-											<IconButton
-												label="Delete project"
-												icon={<Trash size={15} />}
-												variant="danger"
-												onClick={() => setDeleting(project)}
-											/>
-										</div>
-									</td>
+									{canWrite ? (
+										<td>
+											<div className="row-actions">
+												<IconButton
+													label="Edit project"
+													icon={<Edit size={15} />}
+													onClick={() => setEditing(project)}
+												/>
+												<IconButton
+													label="Delete project"
+													icon={<Trash size={15} />}
+													variant="danger"
+													onClick={() => setDeleting(project)}
+												/>
+											</div>
+										</td>
+									) : null}
 								</tr>
 							))}
 						</tbody>

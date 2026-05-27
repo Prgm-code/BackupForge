@@ -12,10 +12,12 @@ import { Skeleton } from "../components/ui/Skeleton";
 import type { api } from "../lib/api/endpoints";
 import type { BackupJob, BackupPolicy } from "../lib/api/types";
 import { formatDate } from "../lib/format";
+import { canDownloadArtifacts, canWriteResources } from "../lib/permissions";
 import { queryErrorMessage } from "../lib/query/errors";
 import {
 	useBackupsQuery,
 	useDeploymentQuery,
+	useMeQuery,
 	usePoliciesQuery,
 	usePolicyRunsQuery,
 } from "../lib/query/hooks";
@@ -45,6 +47,7 @@ function DeploymentCronsRoute() {
 	const [selectedPolicyID, setSelectedPolicyID] = useState("");
 	const [mutationError, setMutationError] = useState("");
 	const deploymentQuery = useDeploymentQuery(deploymentId);
+	const meQuery = useMeQuery();
 	const policiesQuery = usePoliciesQuery(deploymentId);
 	const backupsQuery = useBackupsQuery(deploymentId, {
 		refetchInterval: realtimeConnected ? false : 5000,
@@ -55,6 +58,8 @@ function DeploymentCronsRoute() {
 	const enablePolicy = useEnablePolicyMutation(deploymentId);
 	const disablePolicy = useDisablePolicyMutation(deploymentId);
 	const deployment = deploymentQuery.data;
+	const canWrite = canWriteResources(meQuery.data);
+	const canDownload = canDownloadArtifacts(meQuery.data);
 	const policies = policiesQuery.data ?? [];
 	const jobs = backupsQuery.data ?? [];
 	const activePolicyID = selectedPolicyID || policies[0]?.ID || "";
@@ -135,16 +140,18 @@ function DeploymentCronsRoute() {
 								<ArrowLeft size={16} />
 								Backups
 							</Link>
-							<Button
-								icon={<Plus size={16} />}
-								variant="primary"
-								onClick={() => {
-									setEditingPolicy(null);
-									setShowPolicyForm(true);
-								}}
-							>
-								New schedule
-							</Button>
+							{canWrite ? (
+								<Button
+									icon={<Plus size={16} />}
+									variant="primary"
+									onClick={() => {
+										setEditingPolicy(null);
+										setShowPolicyForm(true);
+									}}
+								>
+									New schedule
+								</Button>
+							) : null}
 						</div>
 					</div>
 					<section className="panel">
@@ -156,7 +163,7 @@ function DeploymentCronsRoute() {
 								</p>
 							</div>
 						</div>
-						{showPolicyForm || editingPolicy ? (
+						{canWrite && (showPolicyForm || editingPolicy) ? (
 							<PolicyForm
 								policy={editingPolicy}
 								onSubmit={savePolicy}
@@ -182,6 +189,7 @@ function DeploymentCronsRoute() {
 							onDisable={async (policy) => {
 								await disablePolicy.mutateAsync(policy.ID);
 							}}
+							canWrite={canWrite}
 						/>
 					</section>
 					{activePolicyID && selectedPolicy ? (
@@ -202,6 +210,7 @@ function DeploymentCronsRoute() {
 									jobs={policyRuns}
 									deployments={[deployment]}
 									pageSize={5}
+									canDownload={canDownload}
 								/>
 							)}
 						</section>

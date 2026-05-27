@@ -9,8 +9,13 @@ import { Skeleton } from "../components/ui/Skeleton";
 import { StatusBadge } from "../components/ui/StatusBadge";
 import type { BackupJob } from "../lib/api/types";
 import { compactId, formatDate } from "../lib/format";
+import { canDownloadArtifacts, canRunBackups } from "../lib/permissions";
 import { queryErrorMessage } from "../lib/query/errors";
-import { useBackupsQuery, useDeploymentQuery } from "../lib/query/hooks";
+import {
+	useBackupsQuery,
+	useDeploymentQuery,
+	useMeQuery,
+} from "../lib/query/hooks";
 import { useCreateBackupMutation } from "../lib/query/mutations";
 import { activeStatuses } from "../lib/status";
 import { useBackupForgeUiStore } from "../lib/store/uiStore";
@@ -27,11 +32,14 @@ function DeploymentDetailRoute() {
 	const [runError, setRunError] = useState("");
 	const [startingBackup, setStartingBackup] = useState(false);
 	const deploymentQuery = useDeploymentQuery(deploymentId);
+	const meQuery = useMeQuery();
 	const backupsQuery = useBackupsQuery(deploymentId, {
 		refetchInterval: realtimeConnected ? false : 5000,
 	});
 	const createBackup = useCreateBackupMutation();
 	const deployment = deploymentQuery.data;
+	const canRun = canRunBackups(meQuery.data);
+	const canDownload = canDownloadArtifacts(meQuery.data);
 	const jobs = backupsQuery.data ?? [];
 	const latestJob = jobs[0] ?? null;
 	const activeJob = useMemo(
@@ -51,6 +59,9 @@ function DeploymentDetailRoute() {
 	const error = queryErrorMessage(deploymentQuery.error || backupsQuery.error);
 
 	async function runBackup() {
+		if (!canRun) {
+			return;
+		}
 		setStartingBackup(true);
 		setRunError("");
 		try {
@@ -84,7 +95,8 @@ function DeploymentDetailRoute() {
 							variant="primary"
 							icon={<Play size={16} />}
 							onClick={runBackup}
-							disabled={startingBackup}
+							disabled={startingBackup || !canRun}
+							title={canRun ? "Run backup" : "Your role cannot run backups"}
 						>
 							{startingBackup ? "Starting..." : "Run backup"}
 						</Button>
@@ -124,7 +136,11 @@ function DeploymentDetailRoute() {
 								</p>
 							</div>
 						</div>
-						<BackupJobsTable jobs={jobs} deployments={[deployment]} />
+						<BackupJobsTable
+							jobs={jobs}
+							deployments={[deployment]}
+							canDownload={canDownload}
+						/>
 					</section>
 				</>
 			)}

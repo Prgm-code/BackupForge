@@ -1,7 +1,11 @@
 export const queryKeys = {
 	session: {
 		me: ["session", "me"] as const,
-		sessions: ["session", "sessions"] as const,
+		sessions: (scope: "mine" | "all" = "mine") =>
+			["session", "sessions", scope] as const,
+	},
+	users: {
+		all: ["users"] as const,
 	},
 	projects: {
 		all: ["projects"] as const,

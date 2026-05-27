@@ -9,8 +9,15 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DeploymentForm } from "../components/DeploymentForm";
 import { PolicyForm } from "../components/PolicyForm";
+import { RoleGate } from "../components/RoleGate";
 import { StatusBadge } from "../components/ui/StatusBadge";
-import type { BackupJob, Project } from "../lib/api/types";
+import type { BackupJob, Project, User } from "../lib/api/types";
+import {
+	canDownloadArtifacts,
+	canManageUsers,
+	canRunBackups,
+	canWriteResources,
+} from "../lib/permissions";
 import { isTerminalStatus } from "../lib/status";
 
 const projects: Project[] = [
@@ -125,5 +132,31 @@ describe("forms and status", () => {
 		expect(isTerminalStatus(job.Status)).toBe(true);
 		expect(isTerminalStatus("failed")).toBe(true);
 		expect(isTerminalStatus("queued")).toBe(false);
+	});
+
+	it("maps role permissions for admin, operator, and viewer", () => {
+		const admin = { role: "admin" } as User;
+		const operator = { role: "operator" } as User;
+		const viewer = { role: "viewer" } as User;
+
+		expect(canManageUsers(admin)).toBe(true);
+		expect(canManageUsers(operator)).toBe(false);
+		expect(canWriteResources(operator)).toBe(true);
+		expect(canRunBackups(operator)).toBe(true);
+		expect(canDownloadArtifacts(operator)).toBe(true);
+		expect(canWriteResources(viewer)).toBe(false);
+		expect(canRunBackups(viewer)).toBe(false);
+		expect(canDownloadArtifacts(viewer)).toBe(false);
+	});
+
+	it("blocks admin-only UI for non-admin roles", () => {
+		render(
+			<RoleGate allowed={["admin"]} user={{ role: "viewer" } as User}>
+				<span>Secret controls</span>
+			</RoleGate>,
+		);
+
+		expect(screen.queryByText("Secret controls")).toBeNull();
+		expect(screen.getByText("Access denied")).toBeTruthy();
 	});
 });

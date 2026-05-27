@@ -2,11 +2,16 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/endpoints";
 import type {
 	BackupPolicy,
+	ChangePasswordRequest,
 	CreateDeploymentRequest,
 	CreatePolicyRequest,
+	CreateUserRequest,
 	ProjectPayload,
+	ResetUserPasswordRequest,
 	UpdateDeploymentRequest,
 	UpdatePolicyRequest,
+	UpdateUserRequest,
+	User,
 } from "../api/types";
 import { upsertJob } from "./cache";
 import { queryKeys } from "./keys";
@@ -222,8 +227,95 @@ export function useRevokeSessionMutation() {
 		mutationFn: api.revokeSession,
 		onSuccess: () => {
 			void queryClient.invalidateQueries({
-				queryKey: queryKeys.session.sessions,
+				queryKey: ["session", "sessions"],
 			});
+		},
+	});
+}
+
+export function useChangePasswordMutation() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (payload: ChangePasswordRequest) => api.changePassword(payload),
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: ["session"] });
+		},
+	});
+}
+
+export function useCreateUserMutation() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (payload: CreateUserRequest) => api.createUser(payload),
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: queryKeys.users.all });
+		},
+	});
+}
+
+export function useUpdateUserMutation() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: ({ id, payload }: { id: string; payload: UpdateUserRequest }) =>
+			api.updateUser(id, payload),
+		onSuccess: (user) => {
+			queryClient.setQueryData(
+				queryKeys.users.all,
+				(current: User[] | undefined) =>
+					Array.isArray(current)
+						? current.map((item) => (item.id === user.id ? user : item))
+						: current,
+			);
+			void queryClient.invalidateQueries({ queryKey: queryKeys.session.me });
+		},
+	});
+}
+
+export function useResetUserPasswordMutation() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: ({
+			id,
+			payload,
+		}: {
+			id: string;
+			payload: ResetUserPasswordRequest;
+		}) => api.resetUserPassword(id, payload),
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: ["session", "sessions"] });
+		},
+	});
+}
+
+export function useDisableUserMutation() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: api.disableUser,
+		onSuccess: (user) => {
+			queryClient.setQueryData(
+				queryKeys.users.all,
+				(current: User[] | undefined) =>
+					Array.isArray(current)
+						? current.map((item) => (item.id === user.id ? user : item))
+						: current,
+			);
+			void queryClient.invalidateQueries({ queryKey: ["session", "sessions"] });
+		},
+	});
+}
+
+export function useEnableUserMutation() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: api.enableUser,
+		onSuccess: (user) => {
+			queryClient.setQueryData(
+				queryKeys.users.all,
+				(current: User[] | undefined) =>
+					Array.isArray(current)
+						? current.map((item) => (item.id === user.id ? user : item))
+						: current,
+			);
 		},
 	});
 }

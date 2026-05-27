@@ -8,7 +8,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"backup-forge-orchestrator/internal/config"
@@ -58,13 +60,14 @@ func (s Service) CreateSession(r *http.Request, user db.User) (string, db.Sessio
 	}
 	now := time.Now().UTC()
 	sess := db.Session{
-		ID:        uuid.NewString(),
-		UserID:    user.ID,
-		TokenHash: tokenHash,
-		UserAgent: r.UserAgent(),
-		IPAddress: clientIP(r),
-		ExpiresAt: now.Add(s.Cfg.SessionTTL),
-		CreatedAt: now,
+		ID:         uuid.NewString(),
+		UserID:     user.ID,
+		TokenHash:  tokenHash,
+		UserAgent:  r.UserAgent(),
+		IPAddress:  clientIP(r),
+		ExpiresAt:  now.Add(s.Cfg.SessionTTL),
+		CreatedAt:  now,
+		LastSeenAt: &now,
 	}
 	if err := s.DB.Create(&sess).Error; err != nil {
 		return "", db.Session{}, err
@@ -106,6 +109,9 @@ func (s Service) Authenticate(r *http.Request) (db.User, db.Session, error) {
 	if err != nil {
 		return db.User{}, db.Session{}, errors.New("invalid session")
 	}
+	if sess.User.DisabledAt != nil {
+		return db.User{}, db.Session{}, errors.New("disabled user")
+	}
 	now := time.Now().UTC()
 	if sess.LastSeenAt == nil || now.Sub(*sess.LastSeenAt) > time.Minute {
 		s.DB.Model(&sess).Update("last_seen_at", now)
@@ -135,14 +141,60 @@ func SessionFromContext(ctx context.Context) (db.Session, bool) {
 
 func clientIP(r *http.Request) string {
 	if v := r.Header.Get("X-Forwarded-For"); v != "" {
-		return v
+		return NormalizeIP(v)
 	}
-	return r.RemoteAddr
+	return NormalizeIP(r.RemoteAddr)
 }
 
 func ValidatePasswordInput(email, password string) error {
 	if email == "" || password == "" {
 		return fmt.Errorf("email and password are required")
+	}
+	if len(password) < 8 {
+		return fmt.Errorf("password must be at least 8 characters")
+	}
+	return nil
+}
+
+func NormalizeIP(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return ""
+	}
+	for _, part := range strings.Split(value, ",") {
+		if ip := normalizeSingleIP(part); ip != "" {
+			return ip
+		}
+	}
+	return value
+}
+
+func normalizeSingleIP(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return ""
+	}
+	if host, _, err := net.SplitHostPort(value); err == nil {
+		value = host
+	} else {
+		value = strings.Trim(value, "[]")
+	}
+	ip := net.ParseIP(value)
+	if ip == nil {
+		return value
+	}
+	if ip.IsLoopback() && ip.To4() == nil {
+		return "127.0.0.1"
+	}
+	if v4 := ip.To4(); v4 != nil {
+		return v4.String()
+	}
+	return ip.String()
+}
+
+func ValidatePassword(password string) error {
+	if password == "" {
+		return fmt.Errorf("password is required")
 	}
 	if len(password) < 8 {
 		return fmt.Errorf("password must be at least 8 characters")

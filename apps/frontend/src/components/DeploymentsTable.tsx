@@ -12,12 +12,16 @@ export function DeploymentsTable({
 	onEdit,
 	onDelete,
 	onRun,
+	canWrite = true,
+	canRun = true,
 }: {
 	deployments: Deployment[];
 	projects: Project[];
 	onEdit: (deployment: Deployment) => void;
 	onDelete: (deployment: Deployment) => void;
 	onRun: (deployment: Deployment) => void;
+	canWrite?: boolean;
+	canRun?: boolean;
 }) {
 	if (deployments.length === 0) {
 		return (
@@ -66,30 +70,35 @@ export function DeploymentsTable({
 						<td>
 							<div className="row-actions">
 								<IconButton
-									label="Run backup"
+									label={canRun ? "Run backup" : "Your role cannot run backups"}
 									icon={<Play size={15} />}
+									disabled={!canRun}
 									onClick={() => onRun(deployment)}
 								/>
-								<Link
-									to="/deployments/$deploymentId/crons"
-									params={{ deploymentId: deployment.id }}
-									className="icon-btn btn-ghost"
-									aria-label="Configure cron schedules"
-									title="Configure cron schedules"
-								>
-									<CalendarClock size={15} />
-								</Link>
-								<IconButton
-									label="Edit deployment"
-									icon={<Edit size={15} />}
-									onClick={() => onEdit(deployment)}
-								/>
-								<IconButton
-									label="Delete deployment"
-									icon={<Trash size={15} />}
-									variant="danger"
-									onClick={() => onDelete(deployment)}
-								/>
+								{canWrite ? (
+									<>
+										<Link
+											to="/deployments/$deploymentId/crons"
+											params={{ deploymentId: deployment.id }}
+											className="icon-btn btn-ghost"
+											aria-label="Configure cron schedules"
+											title="Configure cron schedules"
+										>
+											<CalendarClock size={15} />
+										</Link>
+										<IconButton
+											label="Edit deployment"
+											icon={<Edit size={15} />}
+											onClick={() => onEdit(deployment)}
+										/>
+										<IconButton
+											label="Delete deployment"
+											icon={<Trash size={15} />}
+											variant="danger"
+											onClick={() => onDelete(deployment)}
+										/>
+									</>
+								) : null}
 							</div>
 						</td>
 					</tr>

@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import loginLogoUrl from "../assets/logo.png";
 import { Button } from "../components/ui/Button";
 import { ErrorNotice } from "../components/ui/ErrorNotice";
 import { FormField } from "../components/ui/FormField";
@@ -32,7 +33,7 @@ function LoginRoute() {
 	return (
 		<main className="auth-page">
 			<form className="auth-panel" onSubmit={submit}>
-				<p className="eyebrow">BackupForge</p>
+				<img src={loginLogoUrl} alt="BackupForge" className="auth-logo" />
 				<h1>Log in</h1>
 				<ErrorNotice message={error} />
 				<FormField label="Email">

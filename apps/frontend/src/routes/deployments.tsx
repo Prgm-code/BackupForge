@@ -10,8 +10,13 @@ import { ErrorNotice } from "../components/ui/ErrorNotice";
 import { Skeleton } from "../components/ui/Skeleton";
 import { api } from "../lib/api/endpoints";
 import type { Deployment } from "../lib/api/types";
+import { canRunBackups, canWriteResources } from "../lib/permissions";
 import { queryErrorMessage } from "../lib/query/errors";
-import { useDeploymentsQuery, useProjectsQuery } from "../lib/query/hooks";
+import {
+	useDeploymentsQuery,
+	useMeQuery,
+	useProjectsQuery,
+} from "../lib/query/hooks";
 import {
 	useCreateBackupMutation,
 	useCreateDeploymentMutation,
@@ -25,6 +30,7 @@ export const Route = createFileRoute("/deployments")({
 
 function DeploymentsRoute() {
 	const projectsQuery = useProjectsQuery();
+	const meQuery = useMeQuery();
 	const deploymentsQuery = useDeploymentsQuery();
 	const createDeployment = useCreateDeploymentMutation();
 	const updateDeployment = useUpdateDeploymentMutation();
@@ -36,6 +42,8 @@ function DeploymentsRoute() {
 	const [mutationError, setMutationError] = useState("");
 	const projects = projectsQuery.data ?? [];
 	const deployments = deploymentsQuery.data ?? [];
+	const canWrite = canWriteResources(meQuery.data);
+	const canRun = canRunBackups(meQuery.data);
 	const loading = projectsQuery.isLoading || deploymentsQuery.isLoading;
 	const error =
 		mutationError ||
@@ -87,16 +95,18 @@ function DeploymentsRoute() {
 					<p className="eyebrow">Inventory</p>
 					<h2>Deployments</h2>
 				</div>
-				<Button
-					icon={<Plus size={16} />}
-					variant="primary"
-					onClick={() => setShowForm(true)}
-				>
-					New deployment
-				</Button>
+				{canWrite ? (
+					<Button
+						icon={<Plus size={16} />}
+						variant="primary"
+						onClick={() => setShowForm(true)}
+					>
+						New deployment
+					</Button>
+				) : null}
 			</div>
 			<ErrorNotice message={error} />
-			{showForm || editing ? (
+			{canWrite && (showForm || editing) ? (
 				<section className="panel">
 					<DeploymentForm
 						projects={projects}
@@ -120,8 +130,12 @@ function DeploymentsRoute() {
 						onEdit={setEditing}
 						onDelete={setDeleting}
 						onRun={async (deployment) => {
-							await createBackup.mutateAsync(deployment.id);
+							if (canRun) {
+								await createBackup.mutateAsync(deployment.id);
+							}
 						}}
+						canWrite={canWrite}
+						canRun={canRun}
 					/>
 				)}
 			</section>

@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Play, Plus, Server } from "lucide-react";
 import { useMemo } from "react";
+import dashboardLogoUrl from "../assets/logo.png";
 import { AppShell } from "../components/AppShell";
 import { BackupJobsTable } from "../components/BackupJobsTable";
 import { Button } from "../components/ui/Button";
@@ -8,10 +9,16 @@ import { ErrorNotice } from "../components/ui/ErrorNotice";
 import { Skeleton } from "../components/ui/Skeleton";
 import type { BackupJob } from "../lib/api/types";
 import { formatDate } from "../lib/format";
+import {
+	canDownloadArtifacts,
+	canRunBackups,
+	canWriteResources,
+} from "../lib/permissions";
 import { queryErrorMessage } from "../lib/query/errors";
 import {
 	useBackupsByDeploymentQueries,
 	useDeploymentsQuery,
+	useMeQuery,
 	useProjectsQuery,
 } from "../lib/query/hooks";
 import { useCreateBackupMutation } from "../lib/query/mutations";
@@ -23,6 +30,7 @@ export const Route = createFileRoute("/dashboard")({
 
 function DashboardRoute() {
 	const projectsQuery = useProjectsQuery();
+	const meQuery = useMeQuery();
 	const deploymentsQuery = useDeploymentsQuery();
 	const backupQueries = useBackupsByDeploymentQueries(
 		deploymentsQuery.data?.map((deployment) => deployment.id) ?? [],
@@ -30,6 +38,9 @@ function DashboardRoute() {
 	const createBackup = useCreateBackupMutation();
 	const projects = projectsQuery.data ?? [];
 	const deployments = deploymentsQuery.data ?? [];
+	const canWrite = canWriteResources(meQuery.data);
+	const canRun = canRunBackups(meQuery.data);
+	const canDownload = canDownloadArtifacts(meQuery.data);
 	const jobs = useMemo(
 		() =>
 			backupQueries
@@ -51,6 +62,9 @@ function DashboardRoute() {
 	const failedJobs = jobs.filter((job) => job.Status === "failed").length ?? 0;
 
 	async function runFirstBackup() {
+		if (!canRun) {
+			return;
+		}
 		const id = deployments[0]?.id;
 		if (id) {
 			await createBackup.mutateAsync(id);
@@ -60,24 +74,37 @@ function DashboardRoute() {
 	return (
 		<AppShell>
 			<div className="page-head">
-				<div>
-					<p className="eyebrow">Overview</p>
-					<h2>Dashboard</h2>
+				<div className="dashboard-heading">
+					<img
+						src={dashboardLogoUrl}
+						alt=""
+						className="dashboard-icon"
+						aria-hidden="true"
+					/>
+					<div>
+						<p className="eyebrow">Overview</p>
+						<h2>Dashboard</h2>
+					</div>
 				</div>
 				<div className="actions">
-					<Link to="/projects" className="btn btn-secondary">
-						<Plus size={16} />
-						Create project
-					</Link>
-					<Link to="/deployments" className="btn btn-secondary">
-						<Server size={16} />
-						Create deployment
-					</Link>
+					{canWrite ? (
+						<>
+							<Link to="/projects" className="btn btn-secondary">
+								<Plus size={16} />
+								Create project
+							</Link>
+							<Link to="/deployments" className="btn btn-secondary">
+								<Server size={16} />
+								Create deployment
+							</Link>
+						</>
+					) : null}
 					<Button
 						variant="primary"
 						icon={<Play size={16} />}
 						onClick={runFirstBackup}
-						disabled={!deployments.length || createBackup.isPending}
+						disabled={!deployments.length || createBackup.isPending || !canRun}
+						title={canRun ? "Run backup" : "Your role cannot run backups"}
 					>
 						Run backup
 					</Button>
@@ -123,6 +150,7 @@ function DashboardRoute() {
 						<BackupJobsTable
 							jobs={jobs.slice(0, 12)}
 							deployments={deployments}
+							canDownload={canDownload}
 						/>
 					</section>
 				</>

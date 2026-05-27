@@ -14,6 +14,7 @@ export function PoliciesTable({
 	onDisable,
 	onViewRuns,
 	runStats = {},
+	canWrite = true,
 }: {
 	policies: BackupPolicy[];
 	onEdit: (policy: BackupPolicy) => void;
@@ -25,6 +26,7 @@ export function PoliciesTable({
 		string,
 		{ count: number; lastStatus?: BackupJobStatus; lastRunAt?: string | null }
 	>;
+	canWrite?: boolean;
 }) {
 	if (policies.length === 0) {
 		return (
@@ -78,30 +80,34 @@ export function PoliciesTable({
 										onClick={() => onViewRuns(policy)}
 									/>
 								) : null}
-								{policy.Enabled ? (
-									<IconButton
-										label="Disable policy"
-										icon={<Square size={15} />}
-										onClick={() => onDisable(policy)}
-									/>
-								) : (
-									<IconButton
-										label="Enable policy"
-										icon={<Play size={15} />}
-										onClick={() => onEnable(policy)}
-									/>
-								)}
-								<IconButton
-									label="Edit policy"
-									icon={<Edit size={15} />}
-									onClick={() => onEdit(policy)}
-								/>
-								<IconButton
-									label="Delete policy"
-									icon={<Trash size={15} />}
-									variant="danger"
-									onClick={() => onDelete(policy)}
-								/>
+								{canWrite ? (
+									<>
+										{policy.Enabled ? (
+											<IconButton
+												label="Disable policy"
+												icon={<Square size={15} />}
+												onClick={() => onDisable(policy)}
+											/>
+										) : (
+											<IconButton
+												label="Enable policy"
+												icon={<Play size={15} />}
+												onClick={() => onEnable(policy)}
+											/>
+										)}
+										<IconButton
+											label="Edit policy"
+											icon={<Edit size={15} />}
+											onClick={() => onEdit(policy)}
+										/>
+										<IconButton
+											label="Delete policy"
+											icon={<Trash size={15} />}
+											variant="danger"
+											onClick={() => onDelete(policy)}
+										/>
+									</>
+								) : null}
 							</div>
 						</td>
 					</tr>

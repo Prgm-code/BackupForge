@@ -17,19 +17,25 @@ export type User = {
 	id: string;
 	email: string;
 	name: string | null;
-	role: string;
+	role: Role;
+	created_at?: string;
+	updated_at?: string;
+	disabled_at?: string | null;
 };
+
+export type Role = "admin" | "operator" | "viewer";
 
 export type Session = {
 	id: string;
 	user_id: string;
-	token_hash?: string;
+	user?: User;
 	user_agent: string;
 	ip_address: string;
 	expires_at: string;
 	created_at: string;
 	last_seen_at: string | null;
 	revoked_at: string | null;
+	current: boolean;
 };
 
 export type Project = {
@@ -136,6 +142,28 @@ export type SetupAdminRequest = {
 
 export type LoginRequest = {
 	email: string;
+	password: string;
+};
+
+export type ChangePasswordRequest = {
+	current_password: string;
+	new_password: string;
+};
+
+export type CreateUserRequest = {
+	email: string;
+	name?: string;
+	password: string;
+	role: Role;
+};
+
+export type UpdateUserRequest = {
+	email?: string;
+	name?: string;
+	role?: Role;
+};
+
+export type ResetUserPasswordRequest = {
 	password: string;
 };
 

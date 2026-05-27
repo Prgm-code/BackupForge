@@ -4,20 +4,24 @@ import type {
 	BackupJob,
 	BackupPolicy,
 	BackupWithArtifacts,
+	ChangePasswordRequest,
 	CreateDeploymentRequest,
 	CreatePolicyRequest,
+	CreateUserRequest,
 	Deployment,
 	DownloadUrlResponse,
 	JobLog,
 	LoginRequest,
 	Project,
 	ProjectPayload,
+	ResetUserPasswordRequest,
 	Session,
 	SetupAdminRequest,
 	SetupStatus,
 	StatusResponse,
 	UpdateDeploymentRequest,
 	UpdatePolicyRequest,
+	UpdateUserRequest,
 	User,
 } from "./types";
 
@@ -45,11 +49,28 @@ export const api = {
 	logout: () =>
 		apiFetch<StatusResponse>("/api/auth/logout", { method: "POST" }),
 	me: () => apiFetch<User>("/api/auth/me"),
-	sessions: () => apiFetch<Session[]>("/api/auth/sessions"),
+	sessions: (scope: "mine" | "all" = "mine") =>
+		apiFetch<Session[]>(`/api/auth/sessions?scope=${enc(scope)}`),
 	revokeSession: (id: string) =>
 		apiFetch<StatusResponse>(`/api/auth/sessions/${enc(id)}`, {
 			method: "DELETE",
 		}),
+	changePassword: (body: ChangePasswordRequest) =>
+		apiFetch<StatusResponse>("/api/auth/password", { method: "POST", body }),
+	users: () => apiFetch<User[]>("/api/users"),
+	createUser: (body: CreateUserRequest) =>
+		apiFetch<User>("/api/users", { method: "POST", body }),
+	updateUser: (id: string, body: UpdateUserRequest) =>
+		apiFetch<User>(`/api/users/${enc(id)}`, { method: "PATCH", body }),
+	resetUserPassword: (id: string, body: ResetUserPasswordRequest) =>
+		apiFetch<StatusResponse>(`/api/users/${enc(id)}/password`, {
+			method: "POST",
+			body,
+		}),
+	disableUser: (id: string) =>
+		apiFetch<User>(`/api/users/${enc(id)}/disable`, { method: "POST" }),
+	enableUser: (id: string) =>
+		apiFetch<User>(`/api/users/${enc(id)}/enable`, { method: "POST" }),
 	projects: () => apiFetch<Project[]>("/api/projects"),
 	createProject: (body: ProjectPayload) =>
 		apiFetch<Project>("/api/projects", { method: "POST", body }),

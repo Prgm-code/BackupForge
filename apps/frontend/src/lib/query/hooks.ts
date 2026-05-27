@@ -9,10 +9,18 @@ export function useMeQuery() {
 	});
 }
 
-export function useSessionsQuery() {
+export function useSessionsQuery(scope: "mine" | "all" = "mine") {
 	return useQuery({
-		queryKey: queryKeys.session.sessions,
-		queryFn: api.sessions,
+		queryKey: queryKeys.session.sessions(scope),
+		queryFn: () => api.sessions(scope),
+	});
+}
+
+export function useUsersQuery(enabled = true) {
+	return useQuery({
+		queryKey: queryKeys.users.all,
+		queryFn: api.users,
+		enabled,
 	});
 }
 

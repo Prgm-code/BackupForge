@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { LogOut, RefreshCw } from "lucide-react";
 import { api } from "../lib/api/endpoints";
 import type { User } from "../lib/api/types";
+import { roleLabel } from "../lib/permissions";
 import { useBackupForgeUiStore } from "../lib/store/uiStore";
 import { ConnectionIndicator } from "./ConnectionIndicator";
 import { Button } from "./ui/Button";
@@ -24,7 +25,11 @@ export function TopBar({ user }: { user: User | null }) {
 			</div>
 			<div className="topbar-actions">
 				<ConnectionIndicator realtime={realtime} />
-				{user ? <span className="user-chip">{user.email}</span> : null}
+				{user ? (
+					<span className="user-chip">
+						{user.email} · {roleLabel(user.role)}
+					</span>
+				) : null}
 				<IconButton
 					label="Refresh"
 					icon={<RefreshCw size={16} />}

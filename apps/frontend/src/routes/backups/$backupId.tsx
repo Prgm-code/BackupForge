@@ -11,8 +11,13 @@ import { api } from "../../lib/api/endpoints";
 import { isApiError } from "../../lib/api/errors";
 import type { ArtifactType } from "../../lib/api/types";
 import { compactId, formatDate, titleCase } from "../../lib/format";
+import { canDownloadArtifacts, canRunBackups } from "../../lib/permissions";
 import { queryErrorMessage } from "../../lib/query/errors";
-import { useBackupLogsQuery, useBackupQuery } from "../../lib/query/hooks";
+import {
+	useBackupLogsQuery,
+	useBackupQuery,
+	useMeQuery,
+} from "../../lib/query/hooks";
 import { useCancelBackupMutation } from "../../lib/query/mutations";
 import { isTerminalStatus } from "../../lib/status";
 
@@ -29,15 +34,21 @@ const artifacts: Array<[ArtifactType, string]> = [
 function BackupDetailRoute() {
 	const { backupId } = Route.useParams();
 	const backupQuery = useBackupQuery(backupId);
+	const meQuery = useMeQuery();
 	const logsQuery = useBackupLogsQuery(backupId);
 	const cancelBackup = useCancelBackupMutation();
 	const [artifactMessage, setArtifactMessage] = useState("");
 	const job = backupQuery.data;
+	const canCancel = canRunBackups(meQuery.data);
+	const canDownload = canDownloadArtifacts(meQuery.data);
 	const logs = logsQuery.data ?? [];
 	const loading = backupQuery.isLoading || logsQuery.isLoading;
 	const error = queryErrorMessage(backupQuery.error || logsQuery.error);
 
 	async function download(artifactType: ArtifactType) {
+		if (!canDownload) {
+			return;
+		}
 		try {
 			const response = await api.downloadUrl(backupId, artifactType);
 			window.open(response.url, "_blank", "noopener,noreferrer");
@@ -74,8 +85,16 @@ function BackupDetailRoute() {
 							<Button
 								variant="danger"
 								icon={<Square size={16} />}
+								disabled={!canCancel}
+								title={
+									canCancel
+										? "Cancel backup"
+										: "Your role cannot cancel backups"
+								}
 								onClick={async () => {
-									await cancelBackup.mutateAsync(job.ID);
+									if (canCancel) {
+										await cancelBackup.mutateAsync(job.ID);
+									}
 								}}
 							>
 								Cancel
@@ -147,6 +166,12 @@ function BackupDetailRoute() {
 								<Button
 									key={type}
 									icon={<Download size={16} />}
+									disabled={!canDownload}
+									title={
+										canDownload
+											? `Download ${label}`
+											: "Your role cannot download artifacts"
+									}
 									onClick={() => download(type)}
 								>
 									{label}

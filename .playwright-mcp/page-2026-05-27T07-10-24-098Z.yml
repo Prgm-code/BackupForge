@@ -1,0 +1,48 @@
+- generic [ref=e3]:
+  - banner [ref=e4]:
+    - generic [ref=e5]:
+      - paragraph [ref=e6]: BackupForge
+      - generic [ref=e7]:
+        - heading "Backup control" [level=1] [ref=e8]
+        - img [ref=e9]
+    - generic [ref=e10]:
+      - button "Live event stream is disconnected. REST actions still work." [ref=e11]:
+        - img [ref=e12]
+        - generic [ref=e19]: Offline
+      - button "Refresh" [ref=e20] [cursor=pointer]:
+        - img [ref=e21]
+      - button "Log out" [ref=e26] [cursor=pointer]:
+        - img [ref=e27]
+        - generic [ref=e30]: Log out
+  - navigation "Primary" [ref=e31]:
+    - link "Dashboard" [ref=e32] [cursor=pointer]:
+      - /url: /dashboard
+      - img [ref=e33]
+      - generic [ref=e36]: Dashboard
+    - link "Projects" [ref=e37] [cursor=pointer]:
+      - /url: /projects
+      - img [ref=e38]
+      - generic [ref=e40]: Projects
+    - link "Deployments" [ref=e41] [cursor=pointer]:
+      - /url: /deployments
+      - img [ref=e42]
+      - generic [ref=e45]: Deployments
+    - link "Account" [ref=e46] [cursor=pointer]:
+      - /url: /settings/account
+      - img [ref=e47]
+      - generic [ref=e50]: Account
+    - link "Sessions" [ref=e51] [cursor=pointer]:
+      - /url: /settings/sessions
+      - img [ref=e52]
+      - generic [ref=e54]: Sessions
+  - main [ref=e55]:
+    - generic [ref=e56]:
+      - generic [ref=e57]:
+        - img [ref=e58]
+        - generic [ref=e59]:
+          - paragraph [ref=e60]: Overview
+          - heading "Dashboard" [level=2] [ref=e61]
+      - button "Run backup" [disabled] [ref=e63]:
+        - img [ref=e64]
+        - generic [ref=e66]: Run backup
+    - status "Loading" [ref=e67]
