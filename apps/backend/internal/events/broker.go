@@ -41,6 +41,10 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
+	rc := http.NewResponseController(w)
+	extendWriteDeadline := func() {
+		_ = rc.SetWriteDeadline(time.Now().Add(30 * time.Second))
+	}
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
@@ -52,6 +56,7 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	clientCount := len(b.clients)
 	b.mu.Unlock()
 	log.Printf("[events]\n  action  : client.connected\n  path    : %s\n  origin  : %s\n  remote  : %s\n  clients : %d", r.URL.Path, r.Header.Get("Origin"), r.RemoteAddr, clientCount)
+	extendWriteDeadline()
 	w.WriteHeader(http.StatusOK)
 	fmt.Fprint(w, ": connected\n\n")
 	flusher.Flush()
@@ -69,10 +74,12 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		case ev := <-ch:
 			payload, _ := json.Marshal(ev.Data)
+			extendWriteDeadline()
 			fmt.Fprintf(w, "event: %s\n", ev.Type)
 			fmt.Fprintf(w, "data: %s\n\n", payload)
 			flusher.Flush()
 		case <-time.After(25 * time.Second):
+			extendWriteDeadline()
 			fmt.Fprint(w, ": keepalive\n\n")
 			flusher.Flush()
 			log.Printf("[events]\n  action  : keepalive\n  remote  : %s", r.RemoteAddr)

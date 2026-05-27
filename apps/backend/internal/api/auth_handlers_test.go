@@ -185,6 +185,36 @@ func TestChangePasswordRevokesOtherSessions(t *testing.T) {
 	}
 }
 
+func TestJSONMutationsRequireContentType(t *testing.T) {
+	gdb := openAPITestDB(t)
+	srv := authTestServer(gdb)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewBufferString(`{"email":"user@example.com","password":"password-123"}`))
+	req.Header.Set("Origin", "http://localhost:3000")
+	rec := httptest.NewRecorder()
+	NewRouter(srv).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusUnsupportedMediaType {
+		t.Fatalf("expected status 415, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestJSONBodyLimitReturnsRequestTooLarge(t *testing.T) {
+	gdb := openAPITestDB(t)
+	srv := authTestServer(gdb)
+	srv.Cfg.JSONBodyLimitBytes = 16
+
+	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewBufferString(`{"email":"user@example.com","password":"password-123"}`))
+	req.Header.Set("Origin", "http://localhost:3000")
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	NewRouter(srv).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("expected status 413, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
 func authTestServer(gdb *gorm.DB) *Server {
 	cfg := apiTestConfig()
 	cfg.SessionCookieName = "backup_session"

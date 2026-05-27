@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"log"
+	"mime"
 	"net/http"
 	"strings"
 	"time"
@@ -32,6 +33,7 @@ func NewRouter(s *Server) http.Handler {
 	r := chi.NewRouter()
 	r.Use(requestLogMiddleware)
 	r.Use(s.originMiddleware)
+	r.Use(s.jsonBodyMiddleware)
 	mountDocs(r)
 	r.Get("/healthz", s.trace("healthz", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) }))
 	r.Get("/readyz", s.trace("readyz", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]string{"status": "ready"}) }))
@@ -92,6 +94,8 @@ func NewRouter(s *Server) http.Handler {
 	return r
 }
 
+const defaultJSONBodyLimitBytes int64 = 1 << 20
+
 type traceMetaKey struct{}
 
 type traceMeta struct {
@@ -122,6 +126,10 @@ func (r *statusRecorder) Flush() {
 	if flusher, ok := r.ResponseWriter.(http.Flusher); ok {
 		flusher.Flush()
 	}
+}
+
+func (r *statusRecorder) Unwrap() http.ResponseWriter {
+	return r.ResponseWriter
 }
 
 func requestLogMiddleware(next http.Handler) http.Handler {
@@ -207,6 +215,44 @@ func (s *Server) originMiddleware(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func (s *Server) jsonBodyMiddleware(next http.Handler) http.Handler {
+	limit := s.Cfg.JSONBodyLimitBytes
+	if limit <= 0 {
+		limit = defaultJSONBodyLimitBytes
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Body != nil {
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
+		}
+		if requiresJSONContentType(r) && !hasJSONContentType(r) {
+			writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Content-Type must be application/json")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func requiresJSONContentType(r *http.Request) bool {
+	if !strings.HasPrefix(r.URL.Path, "/api/") {
+		return false
+	}
+	switch r.Method {
+	case http.MethodPost, http.MethodPut, http.MethodPatch:
+	default:
+		return false
+	}
+	return r.ContentLength != 0
+}
+
+func hasJSONContentType(r *http.Request) bool {
+	contentType := r.Header.Get("Content-Type")
+	if contentType == "" {
+		return false
+	}
+	mediaType, _, err := mime.ParseMediaType(contentType)
+	return err == nil && mediaType == "application/json"
 }
 
 func (s *Server) requireAuth(next http.Handler) http.Handler {

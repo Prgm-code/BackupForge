@@ -24,7 +24,11 @@ func (s *Server) setupAdmin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct{ Email, Name, Password string }
-	if err := decodeJSON(r, &req); err != nil || auth.ValidatePasswordInput(req.Email, req.Password) != nil {
+	if err := decodeJSON(r, &req); err != nil {
+		writeDecodeJSONError(w, err)
+		return
+	}
+	if auth.ValidatePasswordInput(req.Email, req.Password) != nil {
 		writeError(w, http.StatusBadRequest, "validation_failed", "Valid email and password are required")
 		return
 	}
@@ -52,7 +56,7 @@ func (s *Server) setupAdmin(w http.ResponseWriter, r *http.Request) {
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	var req struct{ Email, Password string }
 	if err := decodeJSON(r, &req); err != nil {
-		writeError(w, 400, "bad_request", "Invalid JSON")
+		writeDecodeJSONError(w, err)
 		return
 	}
 	var user db.User
@@ -140,7 +144,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		NewPassword     string `json:"new_password"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
-		writeError(w, 400, "bad_request", "Invalid JSON")
+		writeDecodeJSONError(w, err)
 		return
 	}
 	if err := auth.ValidatePassword(req.NewPassword); err != nil {
@@ -189,7 +193,7 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
 		Role     string `json:"role"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
-		writeError(w, 400, "bad_request", "Invalid JSON")
+		writeDecodeJSONError(w, err)
 		return
 	}
 	req.Email = normalizeEmail(req.Email)
@@ -229,7 +233,7 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) {
 		Role  *string `json:"role"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
-		writeError(w, 400, "bad_request", "Invalid JSON")
+		writeDecodeJSONError(w, err)
 		return
 	}
 	updates := map[string]any{"updated_at": time.Now().UTC()}
@@ -275,7 +279,7 @@ func (s *Server) resetUserPassword(w http.ResponseWriter, r *http.Request) {
 		Password string `json:"password"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
-		writeError(w, 400, "bad_request", "Invalid JSON")
+		writeDecodeJSONError(w, err)
 		return
 	}
 	if err := auth.ValidatePassword(req.Password); err != nil {

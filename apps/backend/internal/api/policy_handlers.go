@@ -30,7 +30,11 @@ func (s *Server) createPolicy(w http.ResponseWriter, r *http.Request) {
 		MaxConcurrent  int    `json:"max_concurrent"`
 		Enabled        *bool  `json:"enabled"`
 	}
-	if err := decodeJSON(r, &req); err != nil || req.CronExpr == "" {
+	if err := decodeJSON(r, &req); err != nil {
+		writeDecodeJSONError(w, err)
+		return
+	}
+	if req.CronExpr == "" {
 		writeError(w, 400, "validation_failed", "cron_expr is required")
 		return
 	}
@@ -86,7 +90,7 @@ func (s *Server) updatePolicy(w http.ResponseWriter, r *http.Request) {
 		Enabled        *bool   `json:"enabled"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
-		writeError(w, 400, "bad_request", "Invalid JSON")
+		writeDecodeJSONError(w, err)
 		return
 	}
 	cronExpr, tz := item.CronExpr, item.Timezone

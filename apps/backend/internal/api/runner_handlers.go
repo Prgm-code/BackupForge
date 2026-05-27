@@ -47,7 +47,7 @@ func (s *Server) runnerProgress(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct{ Status, Message string }
 	if err := decodeJSON(r, &req); err != nil {
-		writeError(w, 400, "bad_request", "Invalid JSON")
+		writeDecodeJSONError(w, err)
 		return
 	}
 	eventStatus := req.Status
@@ -75,7 +75,7 @@ func (s *Server) runnerLogs(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct{ Level, Message string }
 	if err := decodeJSON(r, &req); err != nil {
-		writeError(w, 400, "bad_request", "Invalid JSON")
+		writeDecodeJSONError(w, err)
 		return
 	}
 	if req.Level == "" {
@@ -93,7 +93,11 @@ func (s *Server) runnerComplete(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Artifacts []artifactRequest `json:"artifacts"`
 	}
-	if err := decodeJSON(r, &req); err != nil || len(req.Artifacts) == 0 {
+	if err := decodeJSON(r, &req); err != nil {
+		writeDecodeJSONError(w, err)
+		return
+	}
+	if len(req.Artifacts) == 0 {
 		writeError(w, 400, "bad_request", "Artifacts are required")
 		return
 	}
@@ -169,7 +173,7 @@ func (s *Server) runnerFail(w http.ResponseWriter, r *http.Request) {
 		ErrorMessage string `json:"error_message"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
-		writeError(w, 400, "bad_request", "Invalid JSON")
+		writeDecodeJSONError(w, err)
 		return
 	}
 	msg := req.ErrorMessage

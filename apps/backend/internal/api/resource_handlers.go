@@ -16,7 +16,11 @@ func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 	var req struct{ Name string }
-	if err := decodeJSON(r, &req); err != nil || req.Name == "" {
+	if err := decodeJSON(r, &req); err != nil {
+		writeDecodeJSONError(w, err)
+		return
+	}
+	if req.Name == "" {
 		writeError(w, 400, "validation_failed", "Project name is required")
 		return
 	}
@@ -40,7 +44,11 @@ func (s *Server) getProject(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) updateProject(w http.ResponseWriter, r *http.Request) {
 	var req struct{ Name string }
-	if err := decodeJSON(r, &req); err != nil || req.Name == "" {
+	if err := decodeJSON(r, &req); err != nil {
+		writeDecodeJSONError(w, err)
+		return
+	}
+	if req.Name == "" {
 		writeError(w, 400, "validation_failed", "Project name is required")
 		return
 	}
@@ -69,9 +77,13 @@ func (s *Server) createDeployment(w http.ResponseWriter, r *http.Request) {
 		Kind               string `json:"kind"`
 		ConvexURL          string `json:"convex_url"`
 		ConvexAdminKey     string `json:"convex_admin_key"`
-		IncludeFileStorage bool `json:"include_file_storage"`
+		IncludeFileStorage bool   `json:"include_file_storage"`
 	}
-	if err := decodeJSON(r, &req); err != nil || req.ProjectID == "" || req.Name == "" {
+	if err := decodeJSON(r, &req); err != nil {
+		writeDecodeJSONError(w, err)
+		return
+	}
+	if req.ProjectID == "" || req.Name == "" {
 		writeError(w, 400, "validation_failed", "project_id and name are required")
 		return
 	}
@@ -112,7 +124,7 @@ func (s *Server) updateDeployment(w http.ResponseWriter, r *http.Request) {
 		IncludeFileStorage *bool   `json:"include_file_storage"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
-		writeError(w, 400, "bad_request", "Invalid JSON")
+		writeDecodeJSONError(w, err)
 		return
 	}
 	updates := map[string]any{"updated_at": time.Now().UTC()}

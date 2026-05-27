@@ -8,17 +8,18 @@ import (
 )
 
 type Config struct {
-	AppEnv        string
-	HTTPAddr      string
-	PublicBaseURL string
-	AllowedOrigins map[string]struct{}
+	AppEnv             string
+	HTTPAddr           string
+	PublicBaseURL      string
+	AllowedOrigins     map[string]struct{}
+	JSONBodyLimitBytes int64
 
 	DataDir      string
 	DatabasePath string
 
-	DockerHost          string
-	RunnerImage         string
-	BackupJobTimeout    time.Duration
+	DockerHost           string
+	RunnerImage          string
+	BackupJobTimeout     time.Duration
 	KeepFailedContainers bool
 
 	SchedulerEnabled                  bool
@@ -26,14 +27,14 @@ type Config struct {
 	MaxConcurrentBackups              int
 	MaxConcurrentBackupsPerDeployment int
 
-	S3Endpoint           string
-	S3Region             string
-	S3Bucket             string
-	S3Prefix             string
-	S3AccessKeyID        string
-	S3SecretAccessKey    string
-	S3ForcePathStyle     bool
-	S3PresignedURLTTL    time.Duration
+	S3Endpoint        string
+	S3Region          string
+	S3Bucket          string
+	S3Prefix          string
+	S3AccessKeyID     string
+	S3SecretAccessKey string
+	S3ForcePathStyle  bool
+	S3PresignedURLTTL time.Duration
 
 	SessionCookieName string
 	SessionSecret     string
@@ -55,10 +56,11 @@ func Load() Config {
 		}
 	}
 	return Config{
-		AppEnv:        appEnv,
-		HTTPAddr:      env("HTTP_ADDR", ":8080"),
-		PublicBaseURL: env("PUBLIC_BASE_URL", "http://localhost:8080"),
-		AllowedOrigins: parseOrigins(env("ALLOWED_ORIGINS", "http://localhost:8080,http://localhost:3000")),
+		AppEnv:             appEnv,
+		HTTPAddr:           env("HTTP_ADDR", ":8080"),
+		PublicBaseURL:      env("PUBLIC_BASE_URL", "http://localhost:8080"),
+		AllowedOrigins:     parseOrigins(env("ALLOWED_ORIGINS", "http://localhost:8080,http://localhost:3000")),
+		JSONBodyLimitBytes: int64(intEnv("JSON_BODY_LIMIT_BYTES", 1048576)),
 
 		DataDir:      env("DATA_DIR", "/data"),
 		DatabasePath: env("DATABASE_PATH", "/data/backup-control.db"),

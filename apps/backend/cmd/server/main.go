@@ -49,17 +49,24 @@ func main() {
 	jobSvc := jobs.Service{DB: gdb, Cfg: cfg, Docker: exec, Events: broker, Secrets: sec}
 	srv := &api.Server{
 		DB: gdb, Cfg: cfg,
-		Auth: auth.Service{DB: gdb, Cfg: cfg},
+		Auth:    auth.Service{DB: gdb, Cfg: cfg},
 		Secrets: sec,
-		Jobs: jobSvc,
-		Events: broker,
+		Jobs:    jobSvc,
+		Events:  broker,
 		Storage: st,
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	go scheduler.Scheduler{DB: gdb, Cfg: cfg, Jobs: jobSvc, Events: broker}.Run(ctx)
 
-	httpServer := &http.Server{Addr: cfg.HTTPAddr, Handler: api.NewRouter(srv), ReadHeaderTimeout: 10 * time.Second}
+	httpServer := &http.Server{
+		Addr:              cfg.HTTPAddr,
+		Handler:           api.NewRouter(srv),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
 	go func() {
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
