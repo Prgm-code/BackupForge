@@ -52,7 +52,7 @@ func NewRouter(s *Server) http.Handler {
 		pr.Get("/api/auth/sessions", s.trace("auth.sessions.list", s.sessions))
 		pr.Delete("/api/auth/sessions/{id}", s.trace("auth.sessions.revoke", s.revokeSession))
 		pr.Post("/api/auth/password", s.trace("auth.password.change", s.changePassword))
-		pr.Get("/api/events", s.trace("events.stream", s.Events.ServeHTTP))
+		pr.Get("/api/events", s.trace("events.stream", s.eventsStream))
 
 		pr.Get("/api/users", s.requireAnyRole(db.RoleAdmin)(s.trace("users.list", s.listUsers)))
 		pr.Post("/api/users", s.requireAnyRole(db.RoleAdmin)(s.trace("users.create", s.createUser)))
@@ -288,4 +288,13 @@ func (s *Server) requireAnyRole(roles ...string) func(http.HandlerFunc) http.Han
 			next.ServeHTTP(w, r)
 		}
 	}
+}
+
+func (s *Server) eventsStream(w http.ResponseWriter, r *http.Request) {
+	user, ok := auth.UserFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthorized", "Unauthorized")
+		return
+	}
+	s.Events.ServeHTTPForRole(w, r, user.Role)
 }
