@@ -23,10 +23,10 @@ type Config struct {
 	DataDir      string
 	DatabasePath string
 
-	DockerHost           string
-	RunnerImage          string
-	BackupJobTimeout     time.Duration
-	KeepFailedContainers bool
+	DockerHost             string
+	RunnerImage            string
+	BackupJobTimeout       time.Duration
+	KeepFailedContainers   bool
 	RunnerAllowHostGateway bool
 
 	SchedulerEnabled                  bool
@@ -43,7 +43,7 @@ type Config struct {
 	S3ForcePathStyle  bool
 	S3PresignedURLTTL time.Duration
 
-	ConvexAllowedHosts    map[string]struct{}
+	ConvexAllowedHosts     map[string]struct{}
 	AllowPrivateConvexURLs bool
 
 	SessionCookieName string
@@ -81,10 +81,10 @@ func Load() Config {
 		DataDir:      env("DATA_DIR", "/data"),
 		DatabasePath: env("DATABASE_PATH", "/data/backup-control.db"),
 
-		DockerHost:           env("DOCKER_HOST", "unix:///var/run/docker.sock"),
-		RunnerImage:          env("RUNNER_IMAGE", "convex-backup-runner:local"),
-		BackupJobTimeout:     seconds("BACKUP_JOB_TIMEOUT_SECONDS", 3600),
-		KeepFailedContainers: boolEnv("KEEP_FAILED_CONTAINERS", false),
+		DockerHost:             env("DOCKER_HOST", "unix:///var/run/docker.sock"),
+		RunnerImage:            env("RUNNER_IMAGE", "convex-backup-runner:local"),
+		BackupJobTimeout:       seconds("BACKUP_JOB_TIMEOUT_SECONDS", 3600),
+		KeepFailedContainers:   boolEnv("KEEP_FAILED_CONTAINERS", false),
 		RunnerAllowHostGateway: boolEnv("RUNNER_ALLOW_HOST_GATEWAY", false),
 
 		SchedulerEnabled:                  boolEnv("SCHEDULER_ENABLED", true),
@@ -101,7 +101,7 @@ func Load() Config {
 		S3ForcePathStyle:  boolEnv("S3_FORCE_PATH_STYLE", true),
 		S3PresignedURLTTL: seconds("S3_PRESIGNED_URL_TTL_SECONDS", 900),
 
-		ConvexAllowedHosts:     parseOrigins(env("CONVEX_ALLOWED_HOSTS", "")),
+		ConvexAllowedHosts:     parseHosts(env("CONVEX_ALLOWED_HOSTS", "")),
 		AllowPrivateConvexURLs: boolEnv("ALLOW_PRIVATE_CONVEX_URLS", false),
 
 		SessionCookieName: cookieName,
@@ -149,6 +149,18 @@ func parseOrigins(raw string) map[string]struct{} {
 	out := map[string]struct{}{}
 	for _, part := range strings.Split(raw, ",") {
 		part = strings.TrimSpace(part)
+		if part != "" {
+			out[part] = struct{}{}
+		}
+	}
+	return out
+}
+
+func parseHosts(raw string) map[string]struct{} {
+	out := map[string]struct{}{}
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.ToLower(strings.TrimSpace(part))
+		part = strings.TrimSuffix(part, ".")
 		if part != "" {
 			out[part] = struct{}{}
 		}

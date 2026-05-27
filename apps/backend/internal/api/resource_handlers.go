@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"backup-forge-orchestrator/internal/db"
+	"backup-forge-orchestrator/internal/netpolicy"
 	"github.com/google/uuid"
 )
 
@@ -90,6 +91,11 @@ func (s *Server) createDeployment(w http.ResponseWriter, r *http.Request) {
 	if req.Kind == "" {
 		req.Kind = "self_hosted"
 	}
+	convexURL, err := netpolicy.ValidateConvexURL(req.ConvexURL, s.Cfg)
+	if err != nil {
+		writeError(w, 400, "validation_failed", err.Error())
+		return
+	}
 	var credentialRef *string
 	if req.ConvexAdminKey != "" {
 		id, err := s.Secrets.Store(req.Name+" convex admin key", "convex_admin_key", req.ConvexAdminKey)
@@ -100,7 +106,7 @@ func (s *Server) createDeployment(w http.ResponseWriter, r *http.Request) {
 		credentialRef = &id
 	}
 	now := time.Now().UTC()
-	item := db.Deployment{ID: uuid.NewString(), ProjectID: req.ProjectID, Name: req.Name, Kind: req.Kind, ConvexURL: strPtr(req.ConvexURL), CredentialRef: credentialRef, IncludeFileStorage: req.IncludeFileStorage, CreatedAt: now, UpdatedAt: now}
+	item := db.Deployment{ID: uuid.NewString(), ProjectID: req.ProjectID, Name: req.Name, Kind: req.Kind, ConvexURL: strPtr(convexURL), CredentialRef: credentialRef, IncludeFileStorage: req.IncludeFileStorage, CreatedAt: now, UpdatedAt: now}
 	if err := s.DB.Create(&item).Error; err != nil {
 		writeError(w, 500, "internal_error", "Could not create deployment")
 		return
@@ -132,7 +138,12 @@ func (s *Server) updateDeployment(w http.ResponseWriter, r *http.Request) {
 		updates["name"] = *req.Name
 	}
 	if req.ConvexURL != nil {
-		updates["convex_url"] = *req.ConvexURL
+		convexURL, err := netpolicy.ValidateConvexURL(*req.ConvexURL, s.Cfg)
+		if err != nil {
+			writeError(w, 400, "validation_failed", err.Error())
+			return
+		}
+		updates["convex_url"] = strPtr(convexURL)
 	}
 	if req.IncludeFileStorage != nil {
 		updates["include_file_storage"] = *req.IncludeFileStorage

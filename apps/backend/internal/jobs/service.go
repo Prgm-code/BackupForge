@@ -14,6 +14,7 @@ import (
 	"backup-forge-orchestrator/internal/db"
 	"backup-forge-orchestrator/internal/dockerexec"
 	"backup-forge-orchestrator/internal/events"
+	"backup-forge-orchestrator/internal/netpolicy"
 	"backup-forge-orchestrator/internal/secrets"
 	"backup-forge-orchestrator/internal/storage"
 	"github.com/google/uuid"
@@ -106,6 +107,7 @@ func (s Service) Launch(ctx context.Context, jobID string) error {
 	var job db.BackupJob
 	var token string
 	var startedAt time.Time
+	var convexURL string
 	if err := s.DB.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Preload("Deployment.Project").First(&job, "id = ?", jobID).Error; err != nil {
 			log.Printf("[jobs]\n  action  : backup.launch\n  step    : db.load.error\n  job     : %s\n  error   : %v", jobID, err)
@@ -114,6 +116,12 @@ func (s Service) Launch(ctx context.Context, jobID string) error {
 		if job.Status != db.JobQueued {
 			log.Printf("[jobs]\n  action  : backup.launch\n  step    : status.rejected\n  job     : %s\n  status  : %s", job.ID, job.Status)
 			return fmt.Errorf("job is not queued")
+		}
+		var err error
+		convexURL, err = netpolicy.ValidateConvexURL(deref(job.Deployment.ConvexURL), s.Cfg)
+		if err != nil {
+			log.Printf("[jobs]\n  action  : backup.launch\n  step    : convex_url.rejected\n  job     : %s\n  error   : %v", job.ID, err)
+			return err
 		}
 		startedAt = time.Now().UTC()
 		if err := tx.Model(&job).Updates(map[string]any{"status": db.JobClaimed, "started_at": startedAt, "updated_at": startedAt}).Error; err != nil {
@@ -157,10 +165,10 @@ func (s Service) Launch(ctx context.Context, jobID string) error {
 		"DEPLOYMENT_NAME":              job.Deployment.Name,
 		"SERVER_URL":                   s.Cfg.PublicBaseURL,
 		"RUNNER_TOKEN":                 token,
-		"CONVEX_SELF_HOSTED_URL":       deref(job.Deployment.ConvexURL),
+		"CONVEX_SELF_HOSTED_URL":       convexURL,
 		"CONVEX_SELF_HOSTED_ADMIN_KEY": adminKey,
 		"INCLUDE_FILE_STORAGE":         fmt.Sprintf("%t", job.Deployment.IncludeFileStorage),
-		"S3_ENDPOINT":                  runnerReachableEndpoint(s.Cfg.S3Endpoint),
+		"S3_ENDPOINT":                  runnerReachableEndpoint(s.Cfg.S3Endpoint, s.Cfg.RunnerAllowHostGateway),
 		"S3_REGION":                    s.Cfg.S3Region,
 		"S3_BUCKET":                    s.Cfg.S3Bucket,
 		"S3_PREFIX":                    prefix,
@@ -171,7 +179,7 @@ func (s Service) Launch(ctx context.Context, jobID string) error {
 	log.Printf("[jobs]\n  action  : backup.launch\n  step    : docker.start.request\n  job     : %s\n  image   : %s\n  server  : %s\n  s3      : %s/%s\n  runner_s3: %s\n  prefix  : %s", job.ID, s.Cfg.RunnerImage, s.Cfg.PublicBaseURL, s.Cfg.S3Endpoint, s.Cfg.S3Bucket, env["S3_ENDPOINT"], prefix)
 	s.RecordLog(job.ID, "info", fmt.Sprintf("Starting runner container with image %s", s.Cfg.RunnerImage))
 	res, err := s.Docker.StartRunner(ctx, dockerexec.StartRunnerRequest{
-		JobID: job.ID, Image: s.Cfg.RunnerImage, Env: env, Timeout: s.Cfg.BackupJobTimeout, MemoryBytes: 512 * 1024 * 1024, NanoCPUs: 1_000_000_000,
+		JobID: job.ID, Image: s.Cfg.RunnerImage, Env: env, Timeout: s.Cfg.BackupJobTimeout, MemoryBytes: 512 * 1024 * 1024, NanoCPUs: 1_000_000_000, AllowHostGateway: s.Cfg.RunnerAllowHostGateway,
 	})
 	if err != nil {
 		log.Printf("[jobs]\n  action  : backup.launch\n  step    : docker.start.error\n  job     : %s\n  error   : %v", job.ID, err)
@@ -317,7 +325,10 @@ func shortID(id string) string {
 	return id[:12]
 }
 
-func runnerReachableEndpoint(endpoint string) string {
+func runnerReachableEndpoint(endpoint string, allowHostGateway bool) string {
+	if !allowHostGateway {
+		return endpoint
+	}
 	parsed, err := url.Parse(endpoint)
 	if err != nil || parsed.Host == "" {
 		return endpoint

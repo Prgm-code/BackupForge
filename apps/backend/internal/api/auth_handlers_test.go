@@ -47,6 +47,26 @@ func TestSessionsDTOUsesSnakeCaseAndHidesTokenHash(t *testing.T) {
 	}
 }
 
+func TestCreateDeploymentRejectsUnsafeConvexURL(t *testing.T) {
+	gdb := openAPITestDB(t)
+	srv := authTestServer(gdb)
+	user := createAuthTestUser(t, gdb, db.RoleAdmin)
+	cookie := createAuthTestSession(t, srv, user)
+	project := createAPITestProject(t, gdb)
+
+	req := authTestRequest(http.MethodPost, "/api/deployments", map[string]any{
+		"project_id": project.ID,
+		"name":       "Production",
+		"convex_url": "http://127.0.0.1:3210",
+	}, cookie)
+	rec := httptest.NewRecorder()
+	NewRouter(srv).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected unsafe convex_url to be rejected, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestRBACForViewerOperatorAndAdmin(t *testing.T) {
 	gdb := openAPITestDB(t)
 	srv := authTestServer(gdb)

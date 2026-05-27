@@ -11,13 +11,14 @@ import (
 )
 
 type StartRunnerRequest struct {
-	JobID         string
-	Image         string
-	Env           map[string]string
-	Timeout       time.Duration
-	MemoryBytes   int64
-	NanoCPUs      int64
-	KeepOnFailure bool
+	JobID            string
+	Image            string
+	Env              map[string]string
+	Timeout          time.Duration
+	MemoryBytes      int64
+	NanoCPUs         int64
+	KeepOnFailure    bool
+	AllowHostGateway bool
 }
 
 type StartRunnerResult struct {
@@ -55,6 +56,10 @@ func (e *DockerExecutor) StartRunner(ctx context.Context, req StartRunnerRequest
 		env = append(env, k+"="+v)
 	}
 	name := "convex-backup-runner-" + req.JobID
+	extraHosts := []string(nil)
+	if req.AllowHostGateway {
+		extraHosts = []string{"host.docker.internal:host-gateway"}
+	}
 	log.Printf("[docker]\n  action  : runner.create\n  job     : %s\n  name    : %s\n  image   : %s\n  memory  : %d\n  cpus    : %d\n  timeout : %s", req.JobID, name, req.Image, req.MemoryBytes, req.NanoCPUs, req.Timeout)
 	resp, err := e.cli.ContainerCreate(ctx, &container.Config{
 		Image: req.Image,
@@ -65,9 +70,7 @@ func (e *DockerExecutor) StartRunner(ctx context.Context, req StartRunnerRequest
 		},
 	}, &container.HostConfig{
 		Privileged: false,
-		ExtraHosts: []string{
-			"host.docker.internal:host-gateway",
-		},
+		ExtraHosts: extraHosts,
 		Resources: container.Resources{
 			Memory:   req.MemoryBytes,
 			NanoCPUs: req.NanoCPUs,

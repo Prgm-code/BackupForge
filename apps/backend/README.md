@@ -46,6 +46,15 @@ S3_FORCE_PATH_STYLE=true \
 go run ./cmd/server
 ```
 
+If runner containers must reach services published on the Docker host during
+local development, set `RUNNER_ALLOW_HOST_GATEWAY=true`. Keep it disabled in
+production unless you have a documented admin-approved need for host egress.
+
+Deployment `convex_url` values are accepted only when they use `https`, their
+host appears in `CONVEX_ALLOWED_HOSTS`, and they are not localhost, private, or
+link-local targets. For intentional private self-hosted Convex endpoints, set
+both `CONVEX_ALLOWED_HOSTS` and `ALLOW_PRIVATE_CONVEX_URLS=true`.
+
 Start the server container separately:
 
 ```bash

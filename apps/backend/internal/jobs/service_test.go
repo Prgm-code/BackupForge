@@ -76,6 +76,28 @@ func TestLaunchPassesProjectAndDeploymentNamesToRunner(t *testing.T) {
 	}
 }
 
+func TestLaunchRejectsUnsafeConvexURLBeforeStartingRunner(t *testing.T) {
+	gdb := openJobsTestDB(t)
+	project := createJobsTestProject(t, gdb)
+	deployment := createJobsTestDeployment(t, gdb, project.ID)
+	unsafeURL := "https://127.0.0.1:3210"
+	if err := gdb.Model(&deployment).Update("convex_url", unsafeURL).Error; err != nil {
+		t.Fatalf("update deployment: %v", err)
+	}
+	job := createJobsTestJob(t, gdb, deployment.ID, db.JobQueued)
+	exec := &dockerexec.MockExecutor{}
+	cfg := jobsTestConfig()
+	cfg.ConvexAllowedHosts = map[string]struct{}{"127.0.0.1": {}}
+	svc := Service{DB: gdb, Cfg: cfg, Docker: exec, Events: events.NewBroker()}
+
+	if err := svc.Launch(context.Background(), job.ID); err == nil {
+		t.Fatal("expected unsafe convex_url to be rejected")
+	}
+	if len(exec.Started) != 0 {
+		t.Fatalf("expected runner not to start, got %d starts", len(exec.Started))
+	}
+}
+
 type progressDuringStartExecutor struct {
 	onStart func()
 }
