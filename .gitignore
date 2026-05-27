@@ -9,6 +9,8 @@ tmp/
 *.db-shm
 *.db-wal
 !.env.example
+/apps/backend/data/
+/apps/backend/cookies.txt
 /backup.zip
 /manifest.json
 /logs.txt
