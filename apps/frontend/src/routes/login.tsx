@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "../components/ui/Button";
 import { ErrorNotice } from "../components/ui/ErrorNotice";
 import { FormField } from "../components/ui/FormField";
@@ -14,6 +14,21 @@ function LoginRoute() {
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
 	const [error, setError] = useState("");
+
+	useEffect(() => {
+		let active = true;
+		api
+			.setupStatus()
+			.then((status) => {
+				if (active && status.needs_setup) {
+					window.location.replace("/setup");
+				}
+			})
+			.catch(() => undefined);
+		return () => {
+			active = false;
+		};
+	}, []);
 
 	async function submit(event: React.FormEvent) {
 		event.preventDefault();

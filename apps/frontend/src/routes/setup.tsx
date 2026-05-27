@@ -14,6 +14,7 @@ function SetupRoute() {
 	const [name, setName] = useState("");
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
+	const [confirmPassword, setConfirmPassword] = useState("");
 	const [error, setError] = useState("");
 
 	useEffect(() => {
@@ -33,6 +34,10 @@ function SetupRoute() {
 			setError("Valid email and password are required");
 			return;
 		}
+		if (password !== confirmPassword) {
+			setError("Passwords do not match");
+			return;
+		}
 		try {
 			await api.setupAdmin({ name, email, password });
 			window.location.href = "/dashboard";
@@ -44,7 +49,7 @@ function SetupRoute() {
 	return (
 		<main className="auth-page">
 			<form className="auth-panel" onSubmit={submit}>
-				<p className="eyebrow">Initial setup</p>
+				<img src="/brand/logo.png" alt="BackupForge" className="auth-logo" />
 				<h1>Create first admin</h1>
 				<ErrorNotice message={error} />
 				<FormField label="Name">
@@ -67,6 +72,14 @@ function SetupRoute() {
 					<PasswordInput
 						value={password}
 						onChange={(event) => setPassword(event.target.value)}
+						autoComplete="new-password"
+						required
+					/>
+				</FormField>
+				<FormField label="Confirm password">
+					<PasswordInput
+						value={confirmPassword}
+						onChange={(event) => setConfirmPassword(event.target.value)}
 						autoComplete="new-password"
 						required
 					/>

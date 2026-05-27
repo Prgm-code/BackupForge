@@ -82,6 +82,23 @@ describe("forms and status", () => {
 		).toBe("");
 	});
 
+	it("deployment secret fields opt out of browser autofill", () => {
+		render(<DeploymentForm projects={projects} onSubmit={vi.fn()} />);
+
+		const convexUrl = screen.getByLabelText("Convex URL") as HTMLInputElement;
+		const adminKey = screen.getByLabelText(
+			"Convex admin key",
+		) as HTMLInputElement;
+
+		expect(convexUrl.value).toBe("");
+		expect(convexUrl.type).toBe("url");
+		expect(convexUrl.name).toBe("backupforge-convex-url");
+		expect(convexUrl.autocomplete).toBe("off");
+		expect(adminKey.value).toBe("");
+		expect(adminKey.name).toBe("backupforge-convex-admin-key");
+		expect(adminKey.autocomplete).toBe("new-password");
+	});
+
 	it("deployment form allows editing every deployment field", async () => {
 		const onSubmit = vi.fn();
 		const deployment: Deployment = {

@@ -97,6 +97,28 @@ func TestLaunchRejectsUnsafeConvexURLBeforeStartingRunner(t *testing.T) {
 	}
 }
 
+func TestLaunchRejectsSelfHostedDeploymentWithoutAdminKeyBeforeStartingRunner(t *testing.T) {
+	gdb := openJobsTestDB(t)
+	project := createJobsTestProject(t, gdb)
+	deployment := createJobsTestDeployment(t, gdb, project.ID)
+	if err := gdb.Model(&deployment).Updates(map[string]any{
+		"kind":       "self_hosted",
+		"convex_url": "https://backend.example.com",
+	}).Error; err != nil {
+		t.Fatalf("update deployment: %v", err)
+	}
+	job := createJobsTestJob(t, gdb, deployment.ID, db.JobQueued)
+	exec := &dockerexec.MockExecutor{}
+	svc := Service{DB: gdb, Cfg: jobsTestConfig(), Docker: exec, Events: events.NewBroker()}
+
+	if err := svc.Launch(context.Background(), job.ID); err == nil {
+		t.Fatal("expected missing admin key to be rejected")
+	}
+	if len(exec.Started) != 0 {
+		t.Fatalf("expected runner not to start, got %d starts", len(exec.Started))
+	}
+}
+
 type progressDuringStartExecutor struct {
 	onStart func()
 }
@@ -155,7 +177,7 @@ func createJobsTestProject(t *testing.T, gdb *gorm.DB) db.Project {
 func createJobsTestDeployment(t *testing.T, gdb *gorm.DB, projectID string) db.Deployment {
 	t.Helper()
 	now := time.Now().UTC()
-	deployment := db.Deployment{ID: uuid.NewString(), ProjectID: projectID, Name: "Deployment", Kind: "self_hosted", CreatedAt: now, UpdatedAt: now}
+	deployment := db.Deployment{ID: uuid.NewString(), ProjectID: projectID, Name: "Deployment", Kind: "convex_cloud", CreatedAt: now, UpdatedAt: now}
 	if err := gdb.Create(&deployment).Error; err != nil {
 		t.Fatalf("create deployment: %v", err)
 	}

@@ -29,6 +29,9 @@ The first target is Convex self-hosted backups:
 - upload `backup.zip`, `manifest.json`, and `logs.txt` to S3-compatible storage
 - track job status, logs, checksums, and downloadable artifacts
 
+Convex Cloud appears in the data model and UI as a future-facing shape, but the
+working backup path today is self-hosted Convex plus an admin key.
+
 Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Why BackupForge Exists
@@ -147,15 +150,65 @@ policy while runners can evolve per backup target.
 ## Requirements
 
 - Docker with access to the local Docker engine.
+- Docker Compose v2.
 - Go 1.26.x.
 - Node.js 22 or newer.
 - pnpm 11.x.
-- An S3-compatible object store. MinIO is provided for local development.
+- Air for backend hot reload during manual development.
+- An S3-compatible object store. MinIO is provided for local development, and
+  manual dev mode requires either MinIO running or equivalent S3/R2 settings.
 
 The runner image installs the Convex CLI inside its container. You do not need
 the Convex CLI on the host for the normal Docker runner path.
 
-## Quick Start
+Install Air on machines that run the backend in development mode:
+
+```bash
+go install github.com/air-verse/air@latest
+```
+
+## Quick Start With Docker Compose
+
+The recommended local path is the root Docker Compose stack. It builds and
+starts the frontend, backend, MinIO, MinIO bucket initialization, and the local
+runner image in one command:
+
+```bash
+docker compose up --build
+```
+
+The services are exposed on:
+
+```text
+Frontend: http://localhost:3000
+Backend:  http://localhost:8080
+MinIO:    http://localhost:9001
+```
+
+The backend SQLite database is stored on the host at:
+
+```text
+apps/backend/data/backup-control.db
+```
+
+The whole `apps/backend/data` directory is ignored by Git, including SQLite
+WAL and SHM files.
+
+If you already have the backend-only MinIO compose running, stop it first:
+
+```bash
+cd apps/backend
+docker compose -f docker/docker-compose.minio.yml down
+```
+
+## Manual Development Quick Start
+
+Stop the root Compose stack before using this mode if it is already running,
+because the frontend also binds `localhost:3000`:
+
+```bash
+docker compose down
+```
 
 Install JavaScript dependencies from the repository root:
 
@@ -169,28 +222,51 @@ Build the runner image:
 pnpm --dir apps/backend run build:runner
 ```
 
-Start MinIO:
+Start MinIO unless you have already configured `S3_ENDPOINT`,
+`S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, and related storage variables for
+another S3-compatible service:
 
 ```bash
-pnpm --dir apps/backend run minio
+pnpm run minio
 ```
 
-In another terminal, start the backend:
+This command starts the backend development MinIO compose file and creates the
+local `convex-backups` bucket used by the default backend environment.
+
+Stop it with:
 
 ```bash
-pnpm run backend:server
+pnpm run minio:stop
+```
+
+Start frontend and backend together:
+
+```bash
+pnpm run dev
+```
+
+This runs:
+
+```text
+Backend:  http://localhost:18080
+Frontend: http://localhost:3000
+```
+
+The backend process is managed by Air. When `pnpm run dev` exits, the root
+script runs `pnpm run backend:clean`, which stops anything still listening on
+port `18080` and removes `apps/backend/tmp`.
+
+You can still run the services separately when needed:
+
+```bash
+pnpm run backend:dev
+pnpm run frontend:dev
 ```
 
 The local backend listens on:
 
 ```text
 http://localhost:18080
-```
-
-Start the frontend:
-
-```bash
-pnpm run frontend:dev
 ```
 
 Open:
@@ -208,14 +284,17 @@ http://localhost:18080/openapi.yaml
 
 ## Create the First Admin
 
-You can use the setup screen in the UI or call the API directly:
+You can use the setup screen in the UI or call the API directly. With the root
+Compose stack, use port `8080`:
 
 ```bash
-curl -X POST http://localhost:18080/api/setup/admin \
+curl -X POST http://localhost:8080/api/setup/admin \
   -H 'Content-Type: application/json' \
   -d '{"email":"admin@example.com","name":"Admin","password":"change-me-now"}' \
   -c cookies.txt
 ```
+
+With the manual development backend, use `http://localhost:18080` instead.
 
 After setup, create a project, add a deployment, and run a manual backup from
 the UI.
@@ -278,6 +357,73 @@ Important groups:
 
 Production deployments must replace every development secret and MinIO default.
 
+## Switching Object Storage To S3 Or R2
+
+Backup artifacts are written through the S3-compatible settings on the backend.
+The root compose file defaults to local MinIO:
+
+```yaml
+S3_ENDPOINT: http://minio:9000
+S3_REGION: us-east-1
+S3_BUCKET: convex-backups
+S3_ACCESS_KEY_ID: minioadmin
+S3_SECRET_ACCESS_KEY: minioadmin
+S3_FORCE_PATH_STYLE: "true"
+```
+
+To use AWS S3, create a bucket and an access key with permission to read and
+write objects in that bucket. Then change the `backup-server.environment`
+values in `docker-compose.yml`:
+
+```yaml
+S3_ENDPOINT: https://s3.us-east-1.amazonaws.com
+S3_REGION: us-east-1
+S3_BUCKET: your-backupforge-bucket
+S3_ACCESS_KEY_ID: your-access-key-id
+S3_SECRET_ACCESS_KEY: your-secret-access-key
+S3_FORCE_PATH_STYLE: "false"
+```
+
+Use the region and endpoint that match your bucket. For standard AWS S3,
+virtual-host style addressing is normally preferred, so `S3_FORCE_PATH_STYLE`
+can be `false`.
+
+To use Cloudflare R2, create an R2 bucket and an R2 S3 API token. Cloudflare's
+S3-compatible API endpoint has this form:
+
+```text
+https://<ACCOUNT_ID>.r2.cloudflarestorage.com
+```
+
+See Cloudflare's R2 S3 API documentation for the current endpoint and token
+setup details:
+
+```text
+https://developers.cloudflare.com/r2/api/s3/api/
+```
+
+Then set:
+
+```yaml
+S3_ENDPOINT: https://<ACCOUNT_ID>.r2.cloudflarestorage.com
+S3_REGION: auto
+S3_BUCKET: your-r2-bucket
+S3_ACCESS_KEY_ID: your-r2-access-key-id
+S3_SECRET_ACCESS_KEY: your-r2-secret-access-key
+S3_FORCE_PATH_STYLE: "true"
+```
+
+If you switch away from MinIO, you can remove `minio` and `minio-init` from
+the compose stack and change `backup-server.depends_on` so it only waits for
+`backup-runner-image`. You may also leave MinIO in place for local testing as
+long as the backend points at the external S3/R2 endpoint.
+
+After changing storage settings, recreate the backend:
+
+```bash
+docker compose up -d --force-recreate backup-server
+```
+
 ## Production Deployment Notes
 
 BackupForge is designed to be self-hosted on a single operator-controlled host
@@ -307,12 +453,17 @@ containers. Runners must not be privileged and must not mount
 From the repository root:
 
 ```bash
+pnpm run dev
 pnpm run frontend:dev
 pnpm run frontend:build
 pnpm run frontend:test
 pnpm run frontend:check
+pnpm run backend:dev
 pnpm run backend:test
 pnpm run backend:server
+pnpm run backend:clean
+pnpm run minio
+pnpm run minio:stop
 ```
 
 From `apps/backend`:

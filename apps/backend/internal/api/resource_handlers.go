@@ -99,6 +99,10 @@ func (s *Server) createDeployment(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 404, "not_found", "Project not found")
 		return
 	}
+	if req.Kind == "self_hosted" && req.ConvexAdminKey == "" {
+		writeError(w, 400, "validation_failed", "convex_admin_key is required for self-hosted deployments")
+		return
+	}
 	convexURL, err := netpolicy.ValidateConvexURL(req.ConvexURL, s.Cfg)
 	if err != nil {
 		writeError(w, 400, "validation_failed", err.Error())
@@ -142,6 +146,11 @@ func (s *Server) updateDeployment(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		writeDecodeJSONError(w, err)
+		return
+	}
+	var existing db.Deployment
+	if err := s.DB.First(&existing, "id = ?", chiURL(r, "id")).Error; err != nil {
+		writeError(w, 404, "not_found", "Deployment not found")
 		return
 	}
 	updates := map[string]any{"updated_at": time.Now().UTC()}
@@ -192,6 +201,18 @@ func (s *Server) updateDeployment(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		updates["credential_ref"] = id
+	}
+	nextKind := existing.Kind
+	if req.Kind != nil {
+		nextKind = *req.Kind
+	}
+	hasCredential := existing.CredentialRef != nil
+	if _, ok := updates["credential_ref"]; ok {
+		hasCredential = true
+	}
+	if nextKind == "self_hosted" && !hasCredential {
+		writeError(w, 400, "validation_failed", "convex_admin_key is required for self-hosted deployments")
+		return
 	}
 	if err := s.DB.Model(&db.Deployment{}).Where("id = ?", chiURL(r, "id")).Updates(updates).Error; err != nil {
 		writeError(w, 500, "internal_error", "Could not update deployment")

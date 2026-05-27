@@ -101,13 +101,17 @@ export function DeploymentForm({
 			setError("Convex URL must be a valid URL");
 			return;
 		}
+		if (kind === "self_hosted" && !deployment && !adminKey.trim()) {
+			setError("Convex admin key is required for self-hosted deployments");
+			return;
+		}
 		setError("");
 		await onSubmit({
 			project_id: project,
 			name: name.trim(),
 			kind,
 			convex_url: convexUrl.trim() || undefined,
-			convex_admin_key: adminKey || undefined,
+			convex_admin_key: adminKey.trim() || undefined,
 			include_file_storage: includeFiles,
 		});
 		setAdminKey("");
@@ -171,16 +175,21 @@ export function DeploymentForm({
 			</FormField>
 			<FormField label="Convex URL">
 				<TextInput
+					type="url"
+					name="backupforge-convex-url"
 					value={convexUrl}
 					onChange={(event) => setConvexUrl(event.target.value)}
+					autoComplete="off"
 					placeholder="https://convex.example.com"
+					spellCheck={false}
 				/>
 			</FormField>
 			<FormField label="Convex admin key">
 				<PasswordInput
+					name="backupforge-convex-admin-key"
 					value={adminKey}
 					onChange={(event) => setAdminKey(event.target.value)}
-					autoComplete="off"
+					autoComplete="new-password"
 					placeholder={
 						deployment ? "Leave blank to keep current" : "Write-only"
 					}

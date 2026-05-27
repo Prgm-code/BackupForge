@@ -137,7 +137,7 @@ func createTestProject(t *testing.T, gdb *gorm.DB) db.Project {
 func createTestDeployment(t *testing.T, gdb *gorm.DB, projectID string) db.Deployment {
 	t.Helper()
 	now := time.Now().UTC()
-	deployment := db.Deployment{ID: uuid.NewString(), ProjectID: projectID, Name: "Deployment", Kind: "self_hosted", CreatedAt: now, UpdatedAt: now}
+	deployment := db.Deployment{ID: uuid.NewString(), ProjectID: projectID, Name: "Deployment", Kind: "convex_cloud", CreatedAt: now, UpdatedAt: now}
 	if err := gdb.Create(&deployment).Error; err != nil {
 		t.Fatalf("create deployment: %v", err)
 	}

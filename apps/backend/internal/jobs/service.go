@@ -159,6 +159,12 @@ func (s Service) Launch(ctx context.Context, jobID string) error {
 		s.RecordLog(job.ID, "info", "Deployment credentials loaded")
 		log.Printf("[jobs]\n  action  : backup.launch\n  step    : secret.resolved\n  job     : %s\n  secret  : %s", job.ID, *job.Deployment.CredentialRef)
 	}
+	if job.Deployment.Kind == "self_hosted" && adminKey == "" {
+		err := fmt.Errorf("deployment is missing a Convex admin key; edit the deployment and save the admin key before running a backup")
+		s.RecordLog(job.ID, "error", err.Error())
+		log.Printf("[jobs]\n  action  : backup.launch\n  step    : secret.missing\n  job     : %s\n  deploy  : %s", job.ID, job.DeploymentID)
+		return err
+	}
 	prefix := storage.BuildPrefix(s.Cfg.S3Prefix, job.Deployment.ProjectID, job.DeploymentID, job.ID, startedAt)
 	env := map[string]string{
 		"JOB_ID":                       job.ID,
@@ -180,7 +186,7 @@ func (s Service) Launch(ctx context.Context, jobID string) error {
 	log.Printf("[jobs]\n  action  : backup.launch\n  step    : docker.start.request\n  job     : %s\n  image   : %s\n  server  : %s\n  s3      : %s/%s\n  runner_s3: %s\n  prefix  : %s", job.ID, s.Cfg.RunnerImage, s.Cfg.PublicBaseURL, s.Cfg.S3Endpoint, s.Cfg.S3Bucket, env["S3_ENDPOINT"], prefix)
 	s.RecordLog(job.ID, "info", fmt.Sprintf("Starting runner container with image %s", s.Cfg.RunnerImage))
 	res, err := s.Docker.StartRunner(ctx, dockerexec.StartRunnerRequest{
-		JobID: job.ID, Image: s.Cfg.RunnerImage, Env: env, Timeout: s.Cfg.BackupJobTimeout, MemoryBytes: 512 * 1024 * 1024, NanoCPUs: 1_000_000_000, AllowHostGateway: s.Cfg.RunnerAllowHostGateway,
+		JobID: job.ID, Image: s.Cfg.RunnerImage, Env: env, Network: s.Cfg.RunnerNetwork, Timeout: s.Cfg.BackupJobTimeout, MemoryBytes: 512 * 1024 * 1024, NanoCPUs: 1_000_000_000, AllowHostGateway: s.Cfg.RunnerAllowHostGateway,
 	})
 	if err != nil {
 		log.Printf("[jobs]\n  action  : backup.launch\n  step    : docker.start.error\n  job     : %s\n  error   : %v", job.ID, err)

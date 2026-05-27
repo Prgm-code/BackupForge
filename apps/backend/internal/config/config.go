@@ -26,6 +26,7 @@ type Config struct {
 
 	DockerHost             string
 	RunnerImage            string
+	RunnerNetwork          string
 	BackupJobTimeout       time.Duration
 	KeepFailedContainers   bool
 	RunnerAllowHostGateway bool
@@ -85,6 +86,7 @@ func Load() Config {
 
 		DockerHost:             env("DOCKER_HOST", "unix:///var/run/docker.sock"),
 		RunnerImage:            env("RUNNER_IMAGE", "convex-backup-runner:local"),
+		RunnerNetwork:          env("RUNNER_NETWORK", ""),
 		BackupJobTimeout:       seconds("BACKUP_JOB_TIMEOUT_SECONDS", 3600),
 		KeepFailedContainers:   boolEnv("KEEP_FAILED_CONTAINERS", false),
 		RunnerAllowHostGateway: boolEnv("RUNNER_ALLOW_HOST_GATEWAY", false),

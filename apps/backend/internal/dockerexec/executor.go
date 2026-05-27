@@ -14,6 +14,7 @@ type StartRunnerRequest struct {
 	JobID            string
 	Image            string
 	Env              map[string]string
+	Network          string
 	Timeout          time.Duration
 	MemoryBytes      int64
 	NanoCPUs         int64
@@ -60,6 +61,7 @@ func (e *DockerExecutor) StartRunner(ctx context.Context, req StartRunnerRequest
 	if req.AllowHostGateway {
 		extraHosts = []string{"host.docker.internal:host-gateway"}
 	}
+	networkMode := container.NetworkMode(req.Network)
 	log.Printf("[docker]\n  action  : runner.create\n  job     : %s\n  name    : %s\n  image   : %s\n  memory  : %d\n  cpus    : %d\n  timeout : %s", req.JobID, name, req.Image, req.MemoryBytes, req.NanoCPUs, req.Timeout)
 	resp, err := e.cli.ContainerCreate(ctx, &container.Config{
 		Image: req.Image,
@@ -69,8 +71,9 @@ func (e *DockerExecutor) StartRunner(ctx context.Context, req StartRunnerRequest
 			"backupforge.job_id":    req.JobID,
 		},
 	}, &container.HostConfig{
-		Privileged: false,
-		ExtraHosts: extraHosts,
+		Privileged:  false,
+		ExtraHosts:  extraHosts,
+		NetworkMode: networkMode,
 		Resources: container.Resources{
 			Memory:   req.MemoryBytes,
 			NanoCPUs: req.NanoCPUs,

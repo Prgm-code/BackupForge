@@ -4,6 +4,7 @@
   "license": "MIT",
   "packageManager": "pnpm@11.2.2",
   "scripts": {
+    "dev": "sh -c 'trap \"pnpm run backend:clean\" EXIT INT TERM; concurrently -k --kill-others-on-fail --success first -n backend,frontend -c magenta,cyan \"pnpm run backend:dev\" \"pnpm run frontend:dev\"'",
     "frontend:dev": "pnpm --dir apps/frontend run dev",
     "frontend:build": "pnpm --dir apps/frontend run build",
     "frontend:test": "pnpm --dir apps/frontend run test",
@@ -13,7 +14,13 @@
     "backend:build": "pnpm run backend:build:server && pnpm run backend:build:runner",
     "backend:build:server": "pnpm --dir apps/backend run build:server",
     "backend:build:runner": "pnpm --dir apps/backend run build:runner",
-    "backend:stop": "fuser -k 18080/tcp || true",
-    "backend:test": "cd apps/backend && pnpm run test"
+    "backend:clean": "fuser -k 18080/tcp || true; rm -rf apps/backend/tmp",
+    "backend:stop": "pnpm run backend:clean",
+    "backend:test": "cd apps/backend && pnpm run test",
+    "minio": "docker compose -f apps/backend/docker/docker-compose.minio.yml up -d",
+    "minio:stop": "docker compose -f apps/backend/docker/docker-compose.minio.yml down"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
   }
 }
