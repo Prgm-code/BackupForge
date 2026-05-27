@@ -8,6 +8,7 @@ tmp/
 *.db
 *.db-shm
 *.db-wal
+.env
 !.env.example
 /apps/backend/data/
 /apps/backend/cookies.txt
