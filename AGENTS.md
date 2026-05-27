@@ -1,172 +1,81 @@
 # AGENTS.md
 
-Guia para agentes de IA y colaboradores que trabajen en BackupForge.
+Guidelines for AI agents and collaborators working on BackupForge.
 
-BackupForge es un monorepo self-hosted para controlar backups de Convex mediante un backend Go, runners Docker efimeros y una UI TanStack Start.
+BackupForge is a self-hosted monorepo for managing Convex backups with a Go backend, short-lived Docker runners, SQLite, S3/MinIO storage, and a TanStack Start frontend.
 
-## Estructura actual del monorepo
+## Repository Layout
 
 ```text
-.
-├── AGENTS.md
-├── package.json
-├── apps/
-│   ├── backend/
-│   │   ├── AGENTS.md
-│   │   ├── cmd/
-│   │   │   ├── server/
-│   │   │   └── runner/
-│   │   ├── internal/
-│   │   ├── migrations/
-│   │   ├── docker/
-│   │   ├── docs/
-│   │   ├── scripts/
-│   │   ├── go.mod
-│   │   └── README.md
-│   └── frontend/
-│       ├── AGENTS.md
-│       ├── src/
-│       ├── public/
-│       ├── package.json
-│       └── vite.config.ts
+apps/backend   Go API server, backup runner, migrations, Docker files, scripts
+apps/frontend  TanStack Start app, React UI, API client, tests
 ```
 
-## Responsabilidades por app
+Folder-specific rules live in:
 
-`apps/backend` contiene el backend Go y produce dos binarios:
+- `apps/backend/AGENTS.md`
+- `apps/frontend/AGENTS.md`
 
-- `backup-server`: API HTTP, auth, SQLite, scheduler, SSE, notificaciones, Docker orchestration y auditoria.
-- `backup-runner`: runner efimero que ejecuta `convex export`, empaqueta artefactos, sube a S3/MinIO y reporta al server.
+When editing inside an app, follow the local file first, then this root file.
 
-`apps/frontend` contiene el frontend TanStack Start:
+## Current Stack
 
-- UI de login/setup.
-- Gestion de projects, deployments, policies y backups.
-- Consumo de REST API y SSE.
-- Sesiones mediante cookies HttpOnly.
+- Backend: Go, chi, GORM, SQLite, Docker SDK, S3-compatible storage, SSE.
+- Frontend: TanStack Start, React, TypeScript, TanStack Query, Tailwind CSS, Biome, Vitest.
+- JavaScript package manager: pnpm only.
 
-## Stack
+## Common Commands
 
-Backend:
-
-- Go.
-- GORM sobre SQLite.
-- Migraciones SQL versionadas.
-- Docker SDK para Go.
-- chi para HTTP.
-- SSE para tiempo real.
-- MinIO / S3-compatible storage.
-- SMTP mediante cola de `notification_events`.
-
-Frontend:
-
-- TanStack Start.
-- React.
-- TypeScript.
-- Tailwind CSS.
-- Biome.
-- Cookies de sesion HttpOnly, nunca JWT en `localStorage`.
-
-## Comandos de trabajo
-
-Desde la raiz:
+From the repository root:
 
 ```bash
 pnpm run frontend:dev
 pnpm run frontend:build
 pnpm run frontend:test
 pnpm run frontend:check
-pnpm run backend:test
+pnpm run backend:dev
 pnpm run backend:server
+pnpm run backend:test
+pnpm run backend:build
 ```
 
-Desde `apps/backend`:
+Backend helpers:
 
 ```bash
-air
-go run ./cmd/server
+cd apps/backend
+pnpm run minio
+pnpm run compose
 go test ./...
-sh scripts/build-runner.sh
-sh scripts/build-server.sh
-docker compose -f docker/docker-compose.minio.yml up -d
-docker compose -f docker/docker-compose.yml up --build
 ```
 
-Desde `apps/frontend`:
+Frontend helpers:
 
 ```bash
+cd apps/frontend
 pnpm run dev
 pnpm run build
 pnpm run test
 pnpm run check
 ```
 
-## Arquitectura
+## Monorepo Rules
 
-Separar claramente:
+- Keep one Node lockfile at the root: `pnpm-lock.yaml`.
+- Do not mix frontend code into `apps/backend` or Go code into `apps/frontend`.
+- Document new environment variables in the relevant app README or `.env.example`.
+- If an API contract changes, update backend and frontend code in the same change.
+- Do not commit `node_modules`, local SQLite databases, binaries, backup artifacts, build output, or secrets.
+- Prefer root scripts as wrappers; each app remains the source of truth for its own commands.
 
-```text
-backup-server
-  API, auth, scheduler, SQLite, eventos, notificaciones, Docker orchestration
+## Product And Security Rules
 
-backup-runner
-  contenedor efimero que ejecuta un backup concreto
-
-MinIO/S3
-  almacenamiento de backup.zip, manifest.json y logs.txt
-
-web
-  interfaz TanStack Start que consulta REST y escucha SSE
-```
-
-El backend Go controla los backups, pero el runner ejecuta el comando real.
-
-## Reglas de monorepo
-
-- Usar pnpm como unico package manager de JavaScript/TypeScript.
-- Mantener un solo lockfile de Node en la raiz: `pnpm-lock.yaml`.
-- No mezclar codigo Go en `apps/frontend` ni codigo frontend en `apps/backend`.
-- Documentar variables de entorno en el README o `.env.example` de la app correspondiente.
-- Si un cambio afecta contrato API, actualizar backend, frontend y OpenAPI en el mismo cambio.
-- No commitear `node_modules`, bases SQLite locales, binarios, artefactos de backup ni secretos.
-- Preferir comandos desde la raiz solo como wrappers; la fuente de verdad de cada paquete vive dentro de su carpeta.
-
-## Seguridad y producto
-
-- Mantener el diseno self-hosted.
-- SQLite es la fuente de verdad del backend.
-- No introducir PostgreSQL salvo instruccion explicita.
-- No introducir Convex como backend de la app.
-- No cambiar a Kubernetes salvo que se solicite.
-- No crear endpoints que acepten comandos shell arbitrarios.
-- No permitir imagenes Docker arbitrarias desde la UI.
-- No montar `/var/run/docker.sock` en runners.
-- No lanzar containers privileged.
-- No loguear secretos ni devolverlos completos al frontend.
-- No guardar signed URLs permanentes.
-
-
-
-## Definicion de exito MVP
-
-El MVP es funcional si:
-
-- Un usuario puede crear el primer admin e iniciar sesion.
-- Puede registrar un deployment self-hosted de Convex.
-- Puede lanzar un backup manual desde UI o API.
-- El backend crea un `backup_job`.
-- El backend lanza un container runner local.
-- El runner ejecuta `convex export`.
-- El runner sube `backup.zip`, `manifest.json` y `logs.txt` a S3/MinIO.
-- El backend guarda artifacts con `bucket`, `object_key`, `size_bytes` y `sha256`.
-- La UI muestra estado actualizado via REST/SSE.
-- El usuario puede generar una URL temporal de descarga.
-
-## Instrucciones por carpeta
-
-Las reglas especificas viven en:
-
-- `apps/backend/AGENTS.md`
-- `apps/frontend/AGENTS.md`
-
-Al modificar archivos dentro de esas carpetas, seguir primero el AGENTS local y luego este archivo raiz.
+- Keep BackupForge self-hosted.
+- SQLite is the backend source of truth. Do not introduce PostgreSQL unless explicitly requested.
+- Do not use Convex as this app's backend.
+- Do not switch to Kubernetes unless explicitly requested.
+- Do not add endpoints that execute arbitrary shell commands.
+- Do not allow arbitrary Docker images from the UI.
+- Do not mount `/var/run/docker.sock` in runners.
+- Do not run privileged containers.
+- Do not log secrets or return complete secrets to the frontend.
+- Do not store permanent signed download URLs.
