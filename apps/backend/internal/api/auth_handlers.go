@@ -17,7 +17,7 @@ func (s *Server) setupStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) setupAdmin(w http.ResponseWriter, r *http.Request) {
-	if !s.allowRateLimit(w, r, s.setupIPRateLimit(), requestIP(r)) {
+	if !s.allowRateLimit(w, r, s.setupIPRateLimit(), requestIP(r, s.Cfg)) {
 		return
 	}
 	var count int64
@@ -57,7 +57,7 @@ func (s *Server) setupAdmin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
-	if !s.allowRateLimit(w, r, s.loginIPRateLimit(), requestIP(r)) {
+	if !s.allowRateLimit(w, r, s.loginIPRateLimit(), requestIP(r, s.Cfg)) {
 		return
 	}
 	var req struct{ Email, Password string }

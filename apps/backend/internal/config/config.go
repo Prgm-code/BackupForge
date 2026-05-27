@@ -1,6 +1,7 @@
 package config
 
 import (
+	"net/netip"
 	"os"
 	"strconv"
 	"strings"
@@ -50,6 +51,7 @@ type Config struct {
 	SessionSecret     string
 	SessionTTL        time.Duration
 	SessionIdleTTL    time.Duration
+	TrustedProxyCIDRs []netip.Prefix
 
 	SecretsEncryptionKey string
 	JobLogSQLiteLimit    int
@@ -108,6 +110,7 @@ func Load() Config {
 		SessionSecret:     os.Getenv("SESSION_SECRET"),
 		SessionTTL:        hours("SESSION_TTL_HOURS", 168),
 		SessionIdleTTL:    hours("SESSION_IDLE_TIMEOUT_HOURS", 24),
+		TrustedProxyCIDRs: parseCIDRs(env("TRUSTED_PROXY_CIDRS", "")),
 
 		SecretsEncryptionKey: os.Getenv("SECRETS_ENCRYPTION_KEY"),
 		JobLogSQLiteLimit:    intEnv("JOB_LOG_SQLITE_LIMIT", 500),
@@ -164,6 +167,22 @@ func parseHosts(raw string) map[string]struct{} {
 		if part != "" {
 			out[part] = struct{}{}
 		}
+	}
+	return out
+}
+
+func parseCIDRs(raw string) []netip.Prefix {
+	var out []netip.Prefix
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		prefix, err := netip.ParsePrefix(part)
+		if err != nil {
+			continue
+		}
+		out = append(out, prefix.Masked())
 	}
 	return out
 }

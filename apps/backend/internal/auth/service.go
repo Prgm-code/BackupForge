@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -64,7 +65,7 @@ func (s Service) CreateSession(r *http.Request, user db.User) (string, db.Sessio
 		UserID:     user.ID,
 		TokenHash:  tokenHash,
 		UserAgent:  r.UserAgent(),
-		IPAddress:  clientIP(r),
+		IPAddress:  ClientIP(r, s.Cfg),
 		ExpiresAt:  now.Add(s.Cfg.SessionTTL),
 		CreatedAt:  now,
 		LastSeenAt: &now,
@@ -104,15 +105,19 @@ func (s Service) Authenticate(r *http.Request) (db.User, db.Session, error) {
 	if err != nil || c.Value == "" {
 		return db.User{}, db.Session{}, errors.New("missing session")
 	}
+	now := time.Now().UTC()
 	var sess db.Session
-	err = s.DB.Preload("User").Where("token_hash = ? AND revoked_at IS NULL AND expires_at > ?", TokenHash(c.Value), time.Now().UTC()).First(&sess).Error
+	err = s.DB.Preload("User").Where("token_hash = ? AND revoked_at IS NULL AND expires_at > ?", TokenHash(c.Value), now).First(&sess).Error
 	if err != nil {
+		return db.User{}, db.Session{}, errors.New("invalid session")
+	}
+	if s.sessionIdleExpired(sess, now) {
+		_ = s.revokeSessionAt(sess.ID, now)
 		return db.User{}, db.Session{}, errors.New("invalid session")
 	}
 	if sess.User.DisabledAt != nil {
 		return db.User{}, db.Session{}, errors.New("disabled user")
 	}
-	now := time.Now().UTC()
 	if sess.LastSeenAt == nil || now.Sub(*sess.LastSeenAt) > time.Minute {
 		s.DB.Model(&sess).Update("last_seen_at", now)
 	}
@@ -120,8 +125,21 @@ func (s Service) Authenticate(r *http.Request) (db.User, db.Session, error) {
 }
 
 func (s Service) RevokeSession(id string) error {
-	now := time.Now().UTC()
+	return s.revokeSessionAt(id, time.Now().UTC())
+}
+
+func (s Service) revokeSessionAt(id string, now time.Time) error {
 	return s.DB.Model(&db.Session{}).Where("id = ? AND revoked_at IS NULL", id).Update("revoked_at", now).Error
+}
+
+func (s Service) sessionIdleExpired(sess db.Session, now time.Time) bool {
+	if s.Cfg.SessionIdleTTL <= 0 {
+		return false
+	}
+	if sess.LastSeenAt == nil {
+		return true
+	}
+	return now.Sub(*sess.LastSeenAt) > s.Cfg.SessionIdleTTL
 }
 
 func WithIdentity(ctx context.Context, user db.User, session db.Session) context.Context {
@@ -139,11 +157,43 @@ func SessionFromContext(ctx context.Context) (db.Session, bool) {
 	return s, ok
 }
 
-func clientIP(r *http.Request) string {
-	if v := r.Header.Get("X-Forwarded-For"); v != "" {
-		return NormalizeIP(v)
+func ClientIP(r *http.Request, cfg config.Config) string {
+	if v := r.Header.Get("X-Forwarded-For"); v != "" && requestFromTrustedProxy(r, cfg) {
+		return forwardedClientIP(v, cfg)
 	}
 	return NormalizeIP(r.RemoteAddr)
+}
+
+func requestFromTrustedProxy(r *http.Request, cfg config.Config) bool {
+	if len(cfg.TrustedProxyCIDRs) == 0 {
+		return false
+	}
+	addr, ok := parseAddr(NormalizeIP(r.RemoteAddr))
+	if !ok {
+		return false
+	}
+	return trustedProxyAddr(addr, cfg)
+}
+
+func forwardedClientIP(value string, cfg config.Config) string {
+	parts := strings.Split(value, ",")
+	for i := len(parts) - 1; i >= 0; i-- {
+		ip := normalizeSingleIP(parts[i])
+		addr, ok := parseAddr(ip)
+		if !ok || !trustedProxyAddr(addr, cfg) {
+			return ip
+		}
+	}
+	return NormalizeIP(value)
+}
+
+func trustedProxyAddr(addr netip.Addr, cfg config.Config) bool {
+	for _, prefix := range cfg.TrustedProxyCIDRs {
+		if prefix.Contains(addr) {
+			return true
+		}
+	}
+	return false
 }
 
 func ValidatePasswordInput(email, password string) error {
@@ -190,6 +240,14 @@ func normalizeSingleIP(value string) string {
 		return v4.String()
 	}
 	return ip.String()
+}
+
+func parseAddr(value string) (netip.Addr, bool) {
+	addr, err := netip.ParseAddr(value)
+	if err != nil {
+		return netip.Addr{}, false
+	}
+	return addr, true
 }
 
 func ValidatePassword(password string) error {

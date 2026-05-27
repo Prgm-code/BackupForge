@@ -136,11 +136,8 @@ func progressiveLockout(violations int, cfg config.Config) time.Duration {
 	return lockout
 }
 
-func requestIP(r *http.Request) string {
-	if v := r.Header.Get("X-Forwarded-For"); v != "" {
-		return auth.NormalizeIP(v)
-	}
-	return auth.NormalizeIP(r.RemoteAddr)
+func requestIP(r *http.Request, cfg config.Config) string {
+	return auth.ClientIP(r, cfg)
 }
 
 func runnerRateLimitKey(r *http.Request) string {
