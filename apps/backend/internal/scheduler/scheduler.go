@@ -2,6 +2,7 @@ package scheduler
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"backup-forge-orchestrator/internal/config"
@@ -57,8 +58,24 @@ func (s Scheduler) Tick(ctx context.Context) error {
 		job := db.BackupJob{ID: uuid.NewString(), DeploymentID: p.DeploymentID, PolicyID: &p.ID, Source: "scheduled", Status: db.JobQueued, Attempt: 1, MaxAttempts: 3, CreatedAt: now, UpdatedAt: now}
 		if err := s.DB.Create(&job).Error; err == nil {
 			s.DB.Model(&p).Updates(map[string]any{"last_run_at": now, "next_run_at": next, "updated_at": now})
+			s.DB.Create(&db.AuditLog{ID: uuid.NewString(), ActorType: "system", Action: "backup_job.scheduled", TargetType: "backup_policy", TargetID: &p.ID, CreatedAt: now})
 			s.Events.Publish("backup_job.created", job)
-			_ = s.Jobs.Launch(ctx, job.ID)
+			s.Jobs.RecordLog(job.ID, "info", fmt.Sprintf("Scheduled backup requested by policy %s", p.ID))
+			if err := s.Jobs.Launch(ctx, job.ID); err != nil {
+				message := err.Error()
+				failedAt := time.Now().UTC()
+				_ = s.DB.Model(&job).Updates(map[string]any{
+					"status":        db.JobFailed,
+					"error_message": &message,
+					"finished_at":   failedAt,
+					"updated_at":    failedAt,
+				}).Error
+				job.Status = db.JobFailed
+				job.ErrorMessage = &message
+				job.FinishedAt = &failedAt
+				s.Jobs.RecordLog(job.ID, "error", "Scheduled backup launch failed: "+message)
+				s.Events.Publish("backup_job.failed", job)
+			}
 		}
 	}
 	return nil
@@ -66,8 +83,12 @@ func (s Scheduler) Tick(ctx context.Context) error {
 
 func nextRun(expr, timezone string, from time.Time) time.Time {
 	loc, err := time.LoadLocation(timezone)
-	if err != nil { loc = time.UTC }
+	if err != nil {
+		loc = time.UTC
+	}
 	schedule, err := cron.ParseStandard(expr)
-	if err != nil { return from.Add(time.Hour) }
+	if err != nil {
+		return from.Add(time.Hour)
+	}
 	return schedule.Next(from.In(loc)).UTC()
 }

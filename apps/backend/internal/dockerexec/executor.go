@@ -3,6 +3,7 @@ package dockerexec
 import (
 	"context"
 	"fmt"
+	"log"
 	"time"
 
 	container "github.com/docker/docker/api/types/container"
@@ -10,13 +11,13 @@ import (
 )
 
 type StartRunnerRequest struct {
-	JobID          string
-	Image          string
-	Env            map[string]string
-	Timeout        time.Duration
-	MemoryBytes    int64
-	NanoCPUs       int64
-	KeepOnFailure  bool
+	JobID         string
+	Image         string
+	Env           map[string]string
+	Timeout       time.Duration
+	MemoryBytes   int64
+	NanoCPUs      int64
+	KeepOnFailure bool
 }
 
 type StartRunnerResult struct {
@@ -54,6 +55,7 @@ func (e *DockerExecutor) StartRunner(ctx context.Context, req StartRunnerRequest
 		env = append(env, k+"="+v)
 	}
 	name := "convex-backup-runner-" + req.JobID
+	log.Printf("[docker]\n  action  : runner.create\n  job     : %s\n  name    : %s\n  image   : %s\n  memory  : %d\n  cpus    : %d\n  timeout : %s", req.JobID, name, req.Image, req.MemoryBytes, req.NanoCPUs, req.Timeout)
 	resp, err := e.cli.ContainerCreate(ctx, &container.Config{
 		Image: req.Image,
 		Env:   env,
@@ -63,17 +65,24 @@ func (e *DockerExecutor) StartRunner(ctx context.Context, req StartRunnerRequest
 		},
 	}, &container.HostConfig{
 		Privileged: false,
+		ExtraHosts: []string{
+			"host.docker.internal:host-gateway",
+		},
 		Resources: container.Resources{
 			Memory:   req.MemoryBytes,
 			NanoCPUs: req.NanoCPUs,
 		},
 	}, nil, nil, name)
 	if err != nil {
+		log.Printf("[docker]\n  action  : runner.create.error\n  job     : %s\n  name    : %s\n  image   : %s\n  error   : %v", req.JobID, name, req.Image, err)
 		return nil, fmt.Errorf("create runner container: %w", err)
 	}
+	log.Printf("[docker]\n  action  : runner.created\n  job     : %s\n  name    : %s\n  id      : %s", req.JobID, name, resp.ID)
 	if err := e.cli.ContainerStart(ctx, resp.ID, container.StartOptions{}); err != nil {
+		log.Printf("[docker]\n  action  : runner.start.error\n  job     : %s\n  id      : %s\n  error   : %v", req.JobID, resp.ID, err)
 		return nil, fmt.Errorf("start runner container: %w", err)
 	}
+	log.Printf("[docker]\n  action  : runner.started\n  job     : %s\n  id      : %s", req.JobID, resp.ID)
 	return &StartRunnerResult{ContainerID: resp.ID}, nil
 }
 
@@ -100,9 +109,12 @@ type MockExecutor struct {
 
 func (m *MockExecutor) StartRunner(ctx context.Context, req StartRunnerRequest) (*StartRunnerResult, error) {
 	m.Started = append(m.Started, req)
+	log.Printf("[docker]\n  action  : runner.mock_started\n  job     : %s\n  image   : %s", req.JobID, req.Image)
 	return &StartRunnerResult{ContainerID: "mock-" + req.JobID}, nil
 }
-func (m *MockExecutor) StopContainer(ctx context.Context, containerID string, timeout time.Duration) error { return nil }
+func (m *MockExecutor) StopContainer(ctx context.Context, containerID string, timeout time.Duration) error {
+	return nil
+}
 func (m *MockExecutor) RemoveContainer(ctx context.Context, containerID string) error { return nil }
 func (m *MockExecutor) InspectContainer(ctx context.Context, containerID string) (*ContainerState, error) {
 	return &ContainerState{ID: containerID, Running: false, Status: "exited"}, nil

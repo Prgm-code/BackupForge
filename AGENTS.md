@@ -134,7 +134,7 @@ El backend Go controla los backups, pero el runner ejecuta el comando real.
 ## Seguridad y producto
 
 - Mantener el diseno self-hosted.
-- SQLite es la fuente de verdad del orchestrator.
+- SQLite es la fuente de verdad del backend.
 - No introducir PostgreSQL salvo instruccion explicita.
 - No introducir Convex como backend de la app.
 - No cambiar a Kubernetes salvo que se solicite.
@@ -145,57 +145,7 @@ El backend Go controla los backups, pero el runner ejecuta el comando real.
 - No loguear secretos ni devolverlos completos al frontend.
 - No guardar signed URLs permanentes.
 
-## Variables clave
 
-Server:
-
-```text
-APP_ENV=development
-HTTP_ADDR=:8080
-PUBLIC_BASE_URL=http://localhost:8080
-DATA_DIR=/data
-DATABASE_PATH=/data/backup-control.db
-DOCKER_HOST=unix:///var/run/docker.sock
-RUNNER_IMAGE=convex-backup-runner:local
-BACKUP_JOB_TIMEOUT_SECONDS=3600
-KEEP_FAILED_CONTAINERS=false
-SCHEDULER_ENABLED=true
-SCHEDULER_TICK_SECONDS=30
-MAX_CONCURRENT_BACKUPS=2
-MAX_CONCURRENT_BACKUPS_PER_DEPLOYMENT=1
-S3_ENDPOINT=http://minio:9000
-S3_REGION=us-east-1
-S3_BUCKET=convex-backups
-S3_ACCESS_KEY_ID=minioadmin
-S3_SECRET_ACCESS_KEY=minioadmin
-S3_FORCE_PATH_STYLE=true
-SMTP_HOST=
-SMTP_PORT=587
-SMTP_USER=
-SMTP_PASSWORD=
-SMTP_FROM=
-SESSION_COOKIE_NAME=backup_session
-SESSION_SECRET=
-SECRETS_ENCRYPTION_KEY=
-```
-
-Runner:
-
-```text
-JOB_ID=
-SERVER_URL=
-RUNNER_TOKEN=
-CONVEX_SELF_HOSTED_URL=
-CONVEX_SELF_HOSTED_ADMIN_KEY=
-INCLUDE_FILE_STORAGE=false
-S3_ENDPOINT=
-S3_REGION=
-S3_BUCKET=
-S3_PREFIX=
-S3_ACCESS_KEY_ID=
-S3_SECRET_ACCESS_KEY=
-S3_FORCE_PATH_STYLE=true
-```
 
 ## Definicion de exito MVP
 

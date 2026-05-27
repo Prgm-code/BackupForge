@@ -9,12 +9,40 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as AboutRouteImport } from './routes/about'
+import { Route as SetupRouteImport } from './routes/setup'
+import { Route as ProjectsRouteImport } from './routes/projects'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as DeploymentsRouteImport } from './routes/deployments'
+import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as SettingsSessionsRouteImport } from './routes/settings/sessions'
+import { Route as DeploymentsDeploymentIdRouteImport } from './routes/deployments_.$deploymentId'
+import { Route as BackupsBackupIdRouteImport } from './routes/backups/$backupId'
+import { Route as DeploymentsDeploymentIdCronsRouteImport } from './routes/deployments_.$deploymentId_.crons'
 
-const AboutRoute = AboutRouteImport.update({
-  id: '/about',
-  path: '/about',
+const SetupRoute = SetupRouteImport.update({
+  id: '/setup',
+  path: '/setup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProjectsRoute = ProjectsRouteImport.update({
+  id: '/projects',
+  path: '/projects',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DeploymentsRoute = DeploymentsRouteImport.update({
+  id: '/deployments',
+  path: '/deployments',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DashboardRoute = DashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
   getParentRoute: () => rootRouteImport,
 } as any)
 const IndexRoute = IndexRouteImport.update({
@@ -22,40 +50,152 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsSessionsRoute = SettingsSessionsRouteImport.update({
+  id: '/settings/sessions',
+  path: '/settings/sessions',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DeploymentsDeploymentIdRoute = DeploymentsDeploymentIdRouteImport.update({
+  id: '/deployments_/$deploymentId',
+  path: '/deployments/$deploymentId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BackupsBackupIdRoute = BackupsBackupIdRouteImport.update({
+  id: '/backups/$backupId',
+  path: '/backups/$backupId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DeploymentsDeploymentIdCronsRoute =
+  DeploymentsDeploymentIdCronsRouteImport.update({
+    id: '/deployments_/$deploymentId_/crons',
+    path: '/deployments/$deploymentId/crons',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/about': typeof AboutRoute
+  '/dashboard': typeof DashboardRoute
+  '/deployments': typeof DeploymentsRoute
+  '/login': typeof LoginRoute
+  '/projects': typeof ProjectsRoute
+  '/setup': typeof SetupRoute
+  '/backups/$backupId': typeof BackupsBackupIdRoute
+  '/deployments/$deploymentId': typeof DeploymentsDeploymentIdRoute
+  '/settings/sessions': typeof SettingsSessionsRoute
+  '/deployments/$deploymentId/crons': typeof DeploymentsDeploymentIdCronsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/about': typeof AboutRoute
+  '/dashboard': typeof DashboardRoute
+  '/deployments': typeof DeploymentsRoute
+  '/login': typeof LoginRoute
+  '/projects': typeof ProjectsRoute
+  '/setup': typeof SetupRoute
+  '/backups/$backupId': typeof BackupsBackupIdRoute
+  '/deployments/$deploymentId': typeof DeploymentsDeploymentIdRoute
+  '/settings/sessions': typeof SettingsSessionsRoute
+  '/deployments/$deploymentId/crons': typeof DeploymentsDeploymentIdCronsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/about': typeof AboutRoute
+  '/dashboard': typeof DashboardRoute
+  '/deployments': typeof DeploymentsRoute
+  '/login': typeof LoginRoute
+  '/projects': typeof ProjectsRoute
+  '/setup': typeof SetupRoute
+  '/backups/$backupId': typeof BackupsBackupIdRoute
+  '/deployments_/$deploymentId': typeof DeploymentsDeploymentIdRoute
+  '/settings/sessions': typeof SettingsSessionsRoute
+  '/deployments_/$deploymentId_/crons': typeof DeploymentsDeploymentIdCronsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/about'
+  fullPaths:
+    | '/'
+    | '/dashboard'
+    | '/deployments'
+    | '/login'
+    | '/projects'
+    | '/setup'
+    | '/backups/$backupId'
+    | '/deployments/$deploymentId'
+    | '/settings/sessions'
+    | '/deployments/$deploymentId/crons'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/about'
-  id: '__root__' | '/' | '/about'
+  to:
+    | '/'
+    | '/dashboard'
+    | '/deployments'
+    | '/login'
+    | '/projects'
+    | '/setup'
+    | '/backups/$backupId'
+    | '/deployments/$deploymentId'
+    | '/settings/sessions'
+    | '/deployments/$deploymentId/crons'
+  id:
+    | '__root__'
+    | '/'
+    | '/dashboard'
+    | '/deployments'
+    | '/login'
+    | '/projects'
+    | '/setup'
+    | '/backups/$backupId'
+    | '/deployments_/$deploymentId'
+    | '/settings/sessions'
+    | '/deployments_/$deploymentId_/crons'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AboutRoute: typeof AboutRoute
+  DashboardRoute: typeof DashboardRoute
+  DeploymentsRoute: typeof DeploymentsRoute
+  LoginRoute: typeof LoginRoute
+  ProjectsRoute: typeof ProjectsRoute
+  SetupRoute: typeof SetupRoute
+  BackupsBackupIdRoute: typeof BackupsBackupIdRoute
+  DeploymentsDeploymentIdRoute: typeof DeploymentsDeploymentIdRoute
+  SettingsSessionsRoute: typeof SettingsSessionsRoute
+  DeploymentsDeploymentIdCronsRoute: typeof DeploymentsDeploymentIdCronsRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/about': {
-      id: '/about'
-      path: '/about'
-      fullPath: '/about'
-      preLoaderRoute: typeof AboutRouteImport
+    '/setup': {
+      id: '/setup'
+      path: '/setup'
+      fullPath: '/setup'
+      preLoaderRoute: typeof SetupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/projects': {
+      id: '/projects'
+      path: '/projects'
+      fullPath: '/projects'
+      preLoaderRoute: typeof ProjectsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/deployments': {
+      id: '/deployments'
+      path: '/deployments'
+      fullPath: '/deployments'
+      preLoaderRoute: typeof DeploymentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dashboard': {
+      id: '/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof DashboardRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/': {
@@ -65,12 +205,48 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings/sessions': {
+      id: '/settings/sessions'
+      path: '/settings/sessions'
+      fullPath: '/settings/sessions'
+      preLoaderRoute: typeof SettingsSessionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/deployments_/$deploymentId': {
+      id: '/deployments_/$deploymentId'
+      path: '/deployments/$deploymentId'
+      fullPath: '/deployments/$deploymentId'
+      preLoaderRoute: typeof DeploymentsDeploymentIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/backups/$backupId': {
+      id: '/backups/$backupId'
+      path: '/backups/$backupId'
+      fullPath: '/backups/$backupId'
+      preLoaderRoute: typeof BackupsBackupIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/deployments_/$deploymentId_/crons': {
+      id: '/deployments_/$deploymentId_/crons'
+      path: '/deployments/$deploymentId/crons'
+      fullPath: '/deployments/$deploymentId/crons'
+      preLoaderRoute: typeof DeploymentsDeploymentIdCronsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AboutRoute: AboutRoute,
+  DashboardRoute: DashboardRoute,
+  DeploymentsRoute: DeploymentsRoute,
+  LoginRoute: LoginRoute,
+  ProjectsRoute: ProjectsRoute,
+  SetupRoute: SetupRoute,
+  BackupsBackupIdRoute: BackupsBackupIdRoute,
+  DeploymentsDeploymentIdRoute: DeploymentsDeploymentIdRoute,
+  SettingsSessionsRoute: SettingsSessionsRoute,
+  DeploymentsDeploymentIdCronsRoute: DeploymentsDeploymentIdCronsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

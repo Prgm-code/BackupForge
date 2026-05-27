@@ -1,53 +1,42 @@
-# AGENTS.md
+## Arquitectura frontend
 
-Instrucciones especificas para `apps/frontend`.
+- Mantener una arquitectura por dominio correcta y explícita.
+- Organizar el código por áreas funcionales del producto:
+  - auth
+  - setup
+  - projects
+  - deployments
+  - policies
+  - jobs
+  - artifacts
+  - logs
+  - events
+  - shared
+- Evitar mezclar lógica de dominios distintos dentro de un mismo componente.
+- Las actualizaciones de un componente deben afectar únicamente al componente en cuestión y a sus dependencias directas justificadas.
+- No introducir cambios globales, refactors amplios o modificaciones colaterales si la tarea solo requiere tocar un componente específico.
+- Mantener componentes pequeños, claros y con responsabilidades bien definidas.
+- Extraer lógica repetida a hooks, helpers o servicios del dominio correspondiente.
+- Usar composición antes que componentes monolíticos.
+- Mantener APIs internas simples, tipadas y predecibles.
 
-Este paquete contiene la UI TanStack Start de BackupForge.
+## TanStack Start y estado
 
-## Comandos
+- Usar buenas prácticas de TanStack Start.
+- Aprovechar rutas, loaders, acciones y navegación de TanStack de forma idiomática.
+- Mantener el estado de filtros, búsqueda, paginación, tabs y vistas en la URL cuando sea relevante.
+- Evitar estado local para información que deba ser compartible, persistente por navegación o restaurable al recargar.
+- Validar y tipar los search params.
+- Mantener sincronización clara entre URL, datos cargados y UI.
+- Evitar efectos innecesarios para derivar estado que puede calcularse desde props, loaders o search params.
 
-```bash
-pnpm run dev
-pnpm run build
-pnpm run test
-pnpm run lint
-pnpm run format
-pnpm run check
-```
+## Buenas prácticas de implementación
 
-## Stack
-
-- TanStack Start.
-- React.
-- TypeScript.
-- Tailwind CSS.
-- Biome.
-- lucide-react para iconos.
-
-## Integracion con backend
-
-- Consumir la API del orchestrator mediante HTTP JSON.
-- Usar cookies de sesion HttpOnly enviadas por el backend.
-- No guardar tokens ni secretos en `localStorage`.
-- Para SSE, usar `GET /api/events`; SSE no es fuente de verdad, al reconectar consultar REST.
-- No mostrar secretos completos; usar valores enmascarados cuando haga falta.
-
-## UX del producto
-
-BackupForge es una herramienta operacional. La UI debe sentirse sobria, clara y eficiente:
-
-- Priorizar densidad legible, tablas, filtros y estados escaneables.
-- Evitar landing pages de marketing cuando se pida funcionalidad.
-- Usar iconos en botones de herramientas cuando exista un icono lucide adecuado.
-- Mantener controles completos para workflows esperados: setup, login, projects, deployments, policies, jobs, artifacts y logs.
-- No explicar visualmente la app con textos largos dentro de la UI si el flujo puede ser autoevidente.
-- Evitar tarjetas anidadas.
-- Revisar que textos no se solapen en mobile y desktop.
-
-## Calidad
-
-- Mantener tipos estrictos para payloads de API.
-- Centralizar cliente HTTP y manejo de errores.
-- Tratar `401` y `403` de forma consistente.
-- Agregar tests para flujos y componentes cuando el cambio toque comportamiento.
-- Ejecutar `pnpm run check` y `pnpm run build` cuando sea viable antes de cerrar cambios frontend.
+- Aplicar principios SOLID cuando sean útiles para mantener el código simple y extensible.
+- Priorizar separación de responsabilidades.
+- Evitar acoplamiento innecesario entre componentes, hooks y servicios.
+- Mantener lógica de negocio fuera de componentes puramente visuales.
+- Usar TypeScript estricto para contratos entre UI, API y dominios.
+- Preferir funciones puras y módulos pequeños cuando sea posible.
+- Evitar abstracciones prematuras, pero extraer patrones cuando ya exista repetición clara.
+- **- El cambio afecta solo al componente, dominio o flujo solicitado, sin efectos colaterales innecesarios.

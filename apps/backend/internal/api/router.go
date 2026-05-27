@@ -1,8 +1,11 @@
 package api
 
 import (
+	"context"
+	"log"
 	"net/http"
 	"strings"
+	"time"
 
 	"backup-forge-orchestrator/internal/auth"
 	"backup-forge-orchestrator/internal/config"
@@ -26,59 +29,165 @@ type Server struct {
 
 func NewRouter(s *Server) http.Handler {
 	r := chi.NewRouter()
+	r.Use(requestLogMiddleware)
 	r.Use(s.originMiddleware)
 	mountDocs(r)
-	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) })
-	r.Get("/readyz", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]string{"status": "ready"}) })
+	r.Get("/healthz", s.trace("healthz", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]string{"status": "ok"}) }))
+	r.Get("/readyz", s.trace("readyz", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]string{"status": "ready"}) }))
 
-	r.Get("/api/setup/status", s.setupStatus)
-	r.Post("/api/setup/admin", s.setupAdmin)
-	r.Post("/api/auth/login", s.login)
+	r.Get("/api/setup/status", s.trace("setup.status", s.setupStatus))
+	r.Post("/api/setup/admin", s.trace("setup.admin", s.setupAdmin))
+	r.Post("/api/auth/login", s.trace("auth.login", s.login))
 
 	r.Group(func(pr chi.Router) {
 		pr.Use(s.requireAuth)
-		pr.Post("/api/auth/logout", s.logout)
-		pr.Get("/api/auth/me", s.me)
-		pr.Get("/api/auth/sessions", s.sessions)
-		pr.Delete("/api/auth/sessions/{id}", s.revokeSession)
-		pr.Get("/api/events", s.Events.ServeHTTP)
+		pr.Post("/api/auth/logout", s.trace("auth.logout", s.logout))
+		pr.Get("/api/auth/me", s.trace("auth.me", s.me))
+		pr.Get("/api/auth/sessions", s.trace("auth.sessions.list", s.sessions))
+		pr.Delete("/api/auth/sessions/{id}", s.trace("auth.sessions.revoke", s.revokeSession))
+		pr.Get("/api/events", s.trace("events.stream", s.Events.ServeHTTP))
 
-		pr.Get("/api/projects", s.listProjects)
-		pr.Post("/api/projects", s.createProject)
-		pr.Get("/api/projects/{id}", s.getProject)
-		pr.Patch("/api/projects/{id}", s.updateProject)
-		pr.Delete("/api/projects/{id}", s.deleteProject)
+		pr.Get("/api/projects", s.trace("projects.list", s.listProjects))
+		pr.Post("/api/projects", s.trace("projects.create", s.createProject))
+		pr.Get("/api/projects/{id}", s.trace("projects.get", s.getProject))
+		pr.Patch("/api/projects/{id}", s.trace("projects.update", s.updateProject))
+		pr.Delete("/api/projects/{id}", s.trace("projects.delete", s.deleteProject))
 
-		pr.Get("/api/deployments", s.listDeployments)
-		pr.Post("/api/deployments", s.createDeployment)
-		pr.Get("/api/deployments/{id}", s.getDeployment)
-		pr.Patch("/api/deployments/{id}", s.updateDeployment)
-		pr.Delete("/api/deployments/{id}", s.deleteDeployment)
+		pr.Get("/api/deployments", s.trace("deployments.list", s.listDeployments))
+		pr.Post("/api/deployments", s.trace("deployments.create", s.createDeployment))
+		pr.Get("/api/deployments/{id}", s.trace("deployments.get", s.getDeployment))
+		pr.Patch("/api/deployments/{id}", s.trace("deployments.update", s.updateDeployment))
+		pr.Delete("/api/deployments/{id}", s.trace("deployments.delete", s.deleteDeployment))
 
-		pr.Get("/api/deployments/{id}/policies", s.listPolicies)
-		pr.Post("/api/deployments/{id}/policies", s.createPolicy)
-		pr.Get("/api/policies/{id}", s.getPolicy)
-		pr.Patch("/api/policies/{id}", s.updatePolicy)
-		pr.Delete("/api/policies/{id}", s.deletePolicy)
-		pr.Post("/api/policies/{id}/enable", s.enablePolicy)
-		pr.Post("/api/policies/{id}/disable", s.disablePolicy)
+		pr.Get("/api/deployments/{id}/policies", s.trace("policies.list", s.listPolicies))
+		pr.Post("/api/deployments/{id}/policies", s.trace("policies.create", s.createPolicy))
+		pr.Get("/api/policies/{id}", s.trace("policies.get", s.getPolicy))
+		pr.Patch("/api/policies/{id}", s.trace("policies.update", s.updatePolicy))
+		pr.Delete("/api/policies/{id}", s.trace("policies.delete", s.deletePolicy))
+		pr.Post("/api/policies/{id}/enable", s.trace("policies.enable", s.enablePolicy))
+		pr.Post("/api/policies/{id}/disable", s.trace("policies.disable", s.disablePolicy))
+		pr.Get("/api/policies/{id}/runs", s.trace("policies.runs", s.listPolicyRuns))
 
-		pr.Post("/api/deployments/{id}/backups", s.createBackup)
-		pr.Get("/api/deployments/{id}/backups", s.listDeploymentBackups)
-		pr.Get("/api/backups/{id}", s.getBackup)
-		pr.Get("/api/backups/{id}/download-url", s.downloadURL)
-		pr.Post("/api/backups/{id}/cancel", s.cancelBackup)
+		pr.Post("/api/deployments/{id}/backups", s.trace("backups.create", s.createBackup))
+		pr.Get("/api/deployments/{id}/backups", s.trace("backups.list_by_deployment", s.listDeploymentBackups))
+		pr.Get("/api/backups/{id}", s.trace("backups.get", s.getBackup))
+		pr.Get("/api/backups/{id}/logs", s.trace("backups.logs", s.listBackupLogs))
+		pr.Get("/api/backups/{id}/download-url", s.trace("backups.download_url", s.downloadURL))
+		pr.Post("/api/backups/{id}/cancel", s.trace("backups.cancel", s.cancelBackup))
 	})
 
-	r.Post("/api/runner/jobs/{id}/progress", s.runnerProgress)
-	r.Post("/api/runner/jobs/{id}/logs", s.runnerLogs)
-	r.Post("/api/runner/jobs/{id}/complete", s.runnerComplete)
-	r.Post("/api/runner/jobs/{id}/fail", s.runnerFail)
+	r.Post("/api/runner/jobs/{id}/progress", s.trace("runner.progress", s.runnerProgress))
+	r.Post("/api/runner/jobs/{id}/logs", s.trace("runner.logs", s.runnerLogs))
+	r.Post("/api/runner/jobs/{id}/complete", s.trace("runner.complete", s.runnerComplete))
+	r.Post("/api/runner/jobs/{id}/fail", s.trace("runner.fail", s.runnerFail))
 	return r
+}
+
+type traceMetaKey struct{}
+
+type traceMeta struct {
+	handler string
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+	bytes  int
+}
+
+func (r *statusRecorder) WriteHeader(status int) {
+	r.status = status
+	r.ResponseWriter.WriteHeader(status)
+}
+
+func (r *statusRecorder) Write(data []byte) (int, error) {
+	if r.status == 0 {
+		r.status = http.StatusOK
+	}
+	n, err := r.ResponseWriter.Write(data)
+	r.bytes += n
+	return n, err
+}
+
+func (r *statusRecorder) Flush() {
+	if flusher, ok := r.ResponseWriter.(http.Flusher); ok {
+		flusher.Flush()
+	}
+}
+
+func requestLogMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		meta := &traceMeta{}
+		r = r.WithContext(context.WithValue(r.Context(), traceMetaKey{}, meta))
+		recorder := &statusRecorder{ResponseWriter: w}
+		next.ServeHTTP(recorder, r)
+		status := recorder.status
+		if status == 0 {
+			status = http.StatusOK
+		}
+		route := ""
+		if routeCtx := chi.RouteContext(r.Context()); routeCtx != nil {
+			route = routeCtx.RoutePattern()
+		}
+		handler := meta.handler
+		if handler == "" {
+			handler = "middleware"
+		}
+		log.Printf(
+			"[api]\n  request : %s %s\n  route   : %s\n  handler : %s\n  status  : %d\n  bytes   : %d\n  took    : %s\n  origin  : %s\n  referer : %s\n  remote  : %s",
+			r.Method,
+			requestPath(r),
+			emptyDash(route),
+			handler,
+			status,
+			recorder.bytes,
+			time.Since(start).Round(time.Millisecond),
+			emptyDash(r.Header.Get("Origin")),
+			emptyDash(r.Header.Get("Referer")),
+			r.RemoteAddr,
+		)
+	})
+}
+
+func (s *Server) trace(name string, handler http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if meta, ok := r.Context().Value(traceMetaKey{}).(*traceMeta); ok {
+			meta.handler = name
+		}
+		handler(w, r)
+	}
+}
+
+func requestPath(r *http.Request) string {
+	if r.URL.RawQuery == "" {
+		return r.URL.Path
+	}
+	return r.URL.Path + "?" + r.URL.RawQuery
+}
+
+func emptyDash(value string) string {
+	if value == "" {
+		return "-"
+	}
+	return value
 }
 
 func (s *Server) originMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if origin := r.Header.Get("Origin"); origin != "" {
+			if _, ok := s.Cfg.AllowedOrigins[origin]; ok {
+				w.Header().Set("Access-Control-Allow-Origin", origin)
+				w.Header().Set("Access-Control-Allow-Credentials", "true")
+				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS")
+				w.Header().Add("Vary", "Origin")
+			}
+		}
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/api/runner/") || r.URL.Path == "/openapi.yaml" || strings.HasPrefix(r.URL.Path, "/docs") {
 			next.ServeHTTP(w, r)
 			return

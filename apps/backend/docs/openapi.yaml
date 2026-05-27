@@ -433,6 +433,23 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/BackupPolicy"
+  /api/policies/{id}/runs:
+    get:
+      tags: [Policies]
+      summary: List backup jobs created by a policy
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: Scheduled backup runs for this policy.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/BackupJobWithArtifacts"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/deployments/{id}/backups:
     get:
       tags: [Backups]
@@ -447,7 +464,7 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: "#/components/schemas/BackupJob"
+                  $ref: "#/components/schemas/BackupJobWithArtifacts"
     post:
       tags: [Backups]
       summary: Create a manual backup job
@@ -474,7 +491,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/BackupJob"
+                $ref: "#/components/schemas/BackupJobWithArtifacts"
         "404":
           $ref: "#/components/responses/NotFound"
   /api/backups/{id}/download-url:
@@ -940,6 +957,16 @@ components:
           $ref: "#/components/schemas/Timestamp"
         UpdatedAt:
           $ref: "#/components/schemas/Timestamp"
+    BackupJobWithArtifacts:
+      allOf:
+        - $ref: "#/components/schemas/BackupJob"
+        - type: object
+          required: [Artifacts]
+          properties:
+            Artifacts:
+              type: array
+              items:
+                $ref: "#/components/schemas/BackupArtifact"
     ArtifactType:
       type: string
       enum: [backup_zip, manifest_json, logs_txt]

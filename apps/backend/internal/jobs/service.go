@@ -4,6 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
+	"net"
+	"net/url"
+	"strings"
 	"time"
 
 	"backup-forge-orchestrator/internal/config"
@@ -19,17 +23,20 @@ import (
 var ErrConcurrencyLimit = errors.New("maximum concurrent backups reached")
 
 type Service struct {
-	DB       *gorm.DB
-	Cfg      config.Config
-	Docker   dockerexec.Executor
-	Events   *events.Broker
-	Secrets  secrets.Service
+	DB      *gorm.DB
+	Cfg     config.Config
+	Docker  dockerexec.Executor
+	Events  *events.Broker
+	Secrets secrets.Service
 }
 
 func (s Service) CreateManualBackup(ctx context.Context, deploymentID string) (db.BackupJob, error) {
+	log.Printf("[jobs]\n  action  : manual_backup.create\n  step    : capacity.check\n  deploy  : %s", deploymentID)
 	if ok, err := s.HasCapacity(deploymentID, 1); err != nil {
+		log.Printf("[jobs]\n  action  : manual_backup.create\n  step    : capacity.error\n  deploy  : %s\n  error   : %v", deploymentID, err)
 		return db.BackupJob{}, err
 	} else if !ok {
+		log.Printf("[jobs]\n  action  : manual_backup.create\n  step    : capacity.rejected\n  deploy  : %s", deploymentID)
 		return db.BackupJob{}, ErrConcurrencyLimit
 	}
 	now := time.Now().UTC()
@@ -44,12 +51,31 @@ func (s Service) CreateManualBackup(ctx context.Context, deploymentID string) (d
 		UpdatedAt:    now,
 	}
 	if err := s.DB.Create(&job).Error; err != nil {
+		log.Printf("[jobs]\n  action  : manual_backup.create\n  step    : db.create.error\n  deploy  : %s\n  error   : %v", deploymentID, err)
 		return db.BackupJob{}, err
 	}
+	log.Printf("[jobs]\n  action  : manual_backup.create\n  step    : db.created\n  job     : %s\n  deploy  : %s\n  status  : %s", job.ID, deploymentID, job.Status)
 	s.Events.Publish("backup_job.created", job)
+	s.RecordLog(job.ID, "info", "Manual backup requested")
 	if err := s.Launch(ctx, job.ID); err != nil {
+		message := err.Error()
+		now := time.Now().UTC()
+		_ = s.DB.Model(&job).Updates(map[string]any{
+			"status":        db.JobFailed,
+			"error_message": &message,
+			"finished_at":   now,
+			"updated_at":    now,
+		}).Error
+		job.Status = db.JobFailed
+		job.ErrorMessage = &message
+		job.FinishedAt = &now
+		s.RecordLog(job.ID, "error", "Backup launch failed: "+message)
+		s.Events.Publish("backup_job.failed", job)
+		log.Printf("[jobs]\n  action  : manual_backup.create\n  step    : launch.error\n  job     : %s\n  deploy  : %s\n  error   : %v", job.ID, deploymentID, err)
 		return job, err
 	}
+	_ = s.DB.First(&job, "id = ?", job.ID).Error
+	log.Printf("[jobs]\n  action  : manual_backup.create\n  step    : launch.started\n  job     : %s\n  deploy  : %s", job.ID, deploymentID)
 	return job, nil
 }
 
@@ -59,6 +85,7 @@ func (s Service) HasCapacity(deploymentID string, policyLimit int) (bool, error)
 		return false, err
 	}
 	if int(global) >= s.Cfg.MaxConcurrentBackups {
+		log.Printf("[jobs]\n  action  : capacity.check\n  result  : rejected_global\n  active  : %d\n  limit   : %d", global, s.Cfg.MaxConcurrentBackups)
 		return false, nil
 	}
 	var perDeployment int64
@@ -69,54 +96,98 @@ func (s Service) HasCapacity(deploymentID string, policyLimit int) (bool, error)
 	if policyLimit > 0 && policyLimit < limit {
 		limit = policyLimit
 	}
-	return int(perDeployment) < limit, nil
+	ok := int(perDeployment) < limit
+	log.Printf("[jobs]\n  action  : capacity.check\n  result  : %s\n  deploy  : %s\n  global  : %d/%d\n  deploy_active: %d/%d", capacityResult(ok), deploymentID, global, s.Cfg.MaxConcurrentBackups, perDeployment, limit)
+	return ok, nil
 }
 
 func (s Service) Launch(ctx context.Context, jobID string) error {
-	return s.DB.Transaction(func(tx *gorm.DB) error {
-		var job db.BackupJob
+	log.Printf("[jobs]\n  action  : backup.launch\n  step    : begin\n  job     : %s", jobID)
+	var job db.BackupJob
+	var token string
+	var startedAt time.Time
+	if err := s.DB.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Preload("Deployment.Project").First(&job, "id = ?", jobID).Error; err != nil {
+			log.Printf("[jobs]\n  action  : backup.launch\n  step    : db.load.error\n  job     : %s\n  error   : %v", jobID, err)
 			return err
 		}
 		if job.Status != db.JobQueued {
+			log.Printf("[jobs]\n  action  : backup.launch\n  step    : status.rejected\n  job     : %s\n  status  : %s", job.ID, job.Status)
 			return fmt.Errorf("job is not queued")
 		}
-		now := time.Now().UTC()
-		if err := tx.Model(&job).Updates(map[string]any{"status": db.JobClaimed, "started_at": now, "updated_at": now}).Error; err != nil {
+		startedAt = time.Now().UTC()
+		if err := tx.Model(&job).Updates(map[string]any{"status": db.JobClaimed, "started_at": startedAt, "updated_at": startedAt}).Error; err != nil {
+			log.Printf("[jobs]\n  action  : backup.launch\n  step    : status.claimed.error\n  job     : %s\n  error   : %v", job.ID, err)
 			return err
 		}
-		token, err := CreateRunnerToken(tx, job.ID, s.Cfg.BackupJobTimeout+5*time.Minute)
+		nextToken, err := CreateRunnerToken(tx, job.ID, s.Cfg.BackupJobTimeout+5*time.Minute)
 		if err != nil {
+			log.Printf("[jobs]\n  action  : backup.launch\n  step    : runner_token.error\n  job     : %s\n  error   : %v", job.ID, err)
 			return err
 		}
-		adminKey := ""
-		if job.Deployment.CredentialRef != nil && s.Cfg.SecretsEncryptionKey != "" {
-			adminKey, _ = s.Secrets.Resolve(*job.Deployment.CredentialRef)
-		}
-		prefix := storage.BuildPrefix(s.Cfg.S3Prefix, job.Deployment.ProjectID, job.DeploymentID, job.ID, now)
-		env := map[string]string{
-			"JOB_ID":                         job.ID,
-			"SERVER_URL":                     s.Cfg.PublicBaseURL,
-			"RUNNER_TOKEN":                   token,
-			"CONVEX_SELF_HOSTED_URL":         deref(job.Deployment.ConvexURL),
-			"CONVEX_SELF_HOSTED_ADMIN_KEY":   adminKey,
-			"INCLUDE_FILE_STORAGE":           fmt.Sprintf("%t", job.Deployment.IncludeFileStorage),
-			"S3_ENDPOINT":                    s.Cfg.S3Endpoint,
-			"S3_REGION":                      s.Cfg.S3Region,
-			"S3_BUCKET":                      s.Cfg.S3Bucket,
-			"S3_PREFIX":                      prefix,
-			"S3_ACCESS_KEY_ID":               s.Cfg.S3AccessKeyID,
-			"S3_SECRET_ACCESS_KEY":           s.Cfg.S3SecretAccessKey,
-			"S3_FORCE_PATH_STYLE":            fmt.Sprintf("%t", s.Cfg.S3ForcePathStyle),
-		}
-		res, err := s.Docker.StartRunner(ctx, dockerexec.StartRunnerRequest{
-			JobID: job.ID, Image: s.Cfg.RunnerImage, Env: env, Timeout: s.Cfg.BackupJobTimeout, MemoryBytes: 512 * 1024 * 1024, NanoCPUs: 1_000_000_000,
-		})
+		token = nextToken
+		return nil
+	}); err != nil {
+		return err
+	}
+
+	job.Status = db.JobClaimed
+	job.StartedAt = &startedAt
+	s.Events.Publish("backup_job.updated", job)
+	s.RecordLog(job.ID, "info", "Job claimed by local orchestrator")
+	log.Printf("[jobs]\n  action  : backup.launch\n  step    : status.claimed\n  job     : %s\n  deploy  : %s", job.ID, job.DeploymentID)
+	log.Printf("[jobs]\n  action  : backup.launch\n  step    : runner_token.created\n  job     : %s\n  ttl     : %s", job.ID, s.Cfg.BackupJobTimeout+5*time.Minute)
+
+	adminKey := ""
+	if job.Deployment.CredentialRef != nil && s.Cfg.SecretsEncryptionKey != "" {
+		var err error
+		adminKey, err = s.Secrets.Resolve(*job.Deployment.CredentialRef)
 		if err != nil {
+			log.Printf("[jobs]\n  action  : backup.launch\n  step    : secret.resolve.error\n  job     : %s\n  secret  : %s\n  error   : %v", job.ID, *job.Deployment.CredentialRef, err)
+			s.RecordLog(job.ID, "error", "Could not load deployment credentials: "+err.Error())
 			return err
 		}
-		return tx.Model(&job).Updates(map[string]any{"status": db.JobPreparing, "docker_container_id": res.ContainerID, "updated_at": time.Now().UTC()}).Error
+		s.RecordLog(job.ID, "info", "Deployment credentials loaded")
+		log.Printf("[jobs]\n  action  : backup.launch\n  step    : secret.resolved\n  job     : %s\n  secret  : %s", job.ID, *job.Deployment.CredentialRef)
+	}
+	prefix := storage.BuildPrefix(s.Cfg.S3Prefix, job.Deployment.ProjectID, job.DeploymentID, job.ID, startedAt)
+	env := map[string]string{
+		"JOB_ID":                       job.ID,
+		"SERVER_URL":                   s.Cfg.PublicBaseURL,
+		"RUNNER_TOKEN":                 token,
+		"CONVEX_SELF_HOSTED_URL":       deref(job.Deployment.ConvexURL),
+		"CONVEX_SELF_HOSTED_ADMIN_KEY": adminKey,
+		"INCLUDE_FILE_STORAGE":         fmt.Sprintf("%t", job.Deployment.IncludeFileStorage),
+		"S3_ENDPOINT":                  runnerReachableEndpoint(s.Cfg.S3Endpoint),
+		"S3_REGION":                    s.Cfg.S3Region,
+		"S3_BUCKET":                    s.Cfg.S3Bucket,
+		"S3_PREFIX":                    prefix,
+		"S3_ACCESS_KEY_ID":             s.Cfg.S3AccessKeyID,
+		"S3_SECRET_ACCESS_KEY":         s.Cfg.S3SecretAccessKey,
+		"S3_FORCE_PATH_STYLE":          fmt.Sprintf("%t", s.Cfg.S3ForcePathStyle),
+	}
+	log.Printf("[jobs]\n  action  : backup.launch\n  step    : docker.start.request\n  job     : %s\n  image   : %s\n  server  : %s\n  s3      : %s/%s\n  runner_s3: %s\n  prefix  : %s", job.ID, s.Cfg.RunnerImage, s.Cfg.PublicBaseURL, s.Cfg.S3Endpoint, s.Cfg.S3Bucket, env["S3_ENDPOINT"], prefix)
+	s.RecordLog(job.ID, "info", fmt.Sprintf("Starting runner container with image %s", s.Cfg.RunnerImage))
+	res, err := s.Docker.StartRunner(ctx, dockerexec.StartRunnerRequest{
+		JobID: job.ID, Image: s.Cfg.RunnerImage, Env: env, Timeout: s.Cfg.BackupJobTimeout, MemoryBytes: 512 * 1024 * 1024, NanoCPUs: 1_000_000_000,
 	})
+	if err != nil {
+		log.Printf("[jobs]\n  action  : backup.launch\n  step    : docker.start.error\n  job     : %s\n  error   : %v", job.ID, err)
+		s.RecordLog(job.ID, "error", "Could not start runner container: "+err.Error())
+		return err
+	}
+	if err := s.DB.Model(&job).Updates(map[string]any{"status": db.JobPreparing, "docker_container_id": res.ContainerID, "updated_at": time.Now().UTC()}).Error; err != nil {
+		log.Printf("[jobs]\n  action  : backup.launch\n  step    : status.preparing.error\n  job     : %s\n  container: %s\n  error   : %v", job.ID, res.ContainerID, err)
+		s.RecordLog(job.ID, "error", "Runner container started but job update failed: "+err.Error())
+		return err
+	}
+	job.Status = db.JobPreparing
+	job.DockerContainerID = &res.ContainerID
+	s.Events.Publish("backup_job.updated", job)
+	s.Events.Publish("backup_job.started", job)
+	s.RecordLog(job.ID, "info", "Runner container started: "+shortID(res.ContainerID))
+	log.Printf("[jobs]\n  action  : backup.launch\n  step    : docker.started\n  job     : %s\n  container: %s\n  status  : %s", job.ID, res.ContainerID, job.Status)
+	return nil
 }
 
 func (s Service) Transition(job *db.BackupJob, next string) error {
@@ -135,8 +206,76 @@ func (s Service) Transition(job *db.BackupJob, next string) error {
 		return err
 	}
 	job.Status = next
+	job.UpdatedAt = now
+	if IsTerminal(next) {
+		job.FinishedAt = &now
+	}
 	s.Events.Publish("backup_job.updated", job)
+	switch next {
+	case db.JobUploading:
+		s.Events.Publish("backup_job.uploading", job)
+	case db.JobVerifying:
+		s.Events.Publish("backup_job.verifying", job)
+	case db.JobCancelled:
+		s.Events.Publish("backup_job.cancelled", job)
+	case db.JobExpired:
+		s.Events.Publish("backup_job.expired", job)
+	}
 	return nil
+}
+
+func (s Service) RecordLog(jobID, level, message string) {
+	if jobID == "" || message == "" {
+		return
+	}
+	if level == "" {
+		level = "info"
+	}
+	var previous db.JobLog
+	if err := s.DB.Where("job_id = ?", jobID).Order("created_at desc").First(&previous).Error; err == nil {
+		if previous.Level == level && previous.Message == message {
+			return
+		}
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		log.Printf("[jobs]\n  action  : job_log.last\n  result  : error\n  job     : %s\n  error   : %v", jobID, err)
+	}
+	entry := db.JobLog{
+		ID:        uuid.NewString(),
+		JobID:     jobID,
+		Level:     level,
+		Message:   message,
+		CreatedAt: time.Now().UTC(),
+	}
+	if err := s.DB.Create(&entry).Error; err != nil {
+		log.Printf("[jobs]\n  action  : job_log.create\n  result  : error\n  job     : %s\n  error   : %v", jobID, err)
+		return
+	}
+	s.pruneJobLogs(jobID)
+	if s.Events != nil {
+		s.Events.Publish("backup_job.log", entry)
+	}
+	log.Printf("[jobs]\n  action  : job_log.create\n  result  : ok\n  job     : %s\n  level   : %s\n  message : %s", jobID, level, message)
+}
+
+func (s Service) pruneJobLogs(jobID string) {
+	if s.Cfg.JobLogSQLiteLimit <= 0 {
+		return
+	}
+	if err := s.DB.Exec(
+		`DELETE FROM job_logs
+		 WHERE job_id = ?
+		   AND id NOT IN (
+		     SELECT id FROM job_logs
+		     WHERE job_id = ?
+		     ORDER BY created_at DESC
+		     LIMIT ?
+		   )`,
+		jobID,
+		jobID,
+		s.Cfg.JobLogSQLiteLimit,
+	).Error; err != nil {
+		log.Printf("[jobs]\n  action  : job_log.prune\n  result  : error\n  job     : %s\n  error   : %v", jobID, err)
+	}
 }
 
 func deref(s *string) string {
@@ -144,4 +283,35 @@ func deref(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+func capacityResult(ok bool) string {
+	if ok {
+		return "accepted"
+	}
+	return "rejected_deployment"
+}
+
+func shortID(id string) string {
+	if len(id) <= 12 {
+		return id
+	}
+	return id[:12]
+}
+
+func runnerReachableEndpoint(endpoint string) string {
+	parsed, err := url.Parse(endpoint)
+	if err != nil || parsed.Host == "" {
+		return endpoint
+	}
+	host := strings.ToLower(parsed.Hostname())
+	if host != "localhost" && host != "127.0.0.1" && host != "::1" {
+		return endpoint
+	}
+	if port := parsed.Port(); port != "" {
+		parsed.Host = net.JoinHostPort("host.docker.internal", port)
+	} else {
+		parsed.Host = "host.docker.internal"
+	}
+	return parsed.String()
 }

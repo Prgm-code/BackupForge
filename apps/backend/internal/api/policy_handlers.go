@@ -16,10 +16,16 @@ func (s *Server) listPolicies(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) createPolicy(w http.ResponseWriter, r *http.Request) {
+	deploymentID := chiURL(r, "id")
+	var deployment db.Deployment
+	if err := s.DB.Select("id").First(&deployment, "id = ?", deploymentID).Error; err != nil {
+		writeError(w, 404, "not_found", "Deployment not found")
+		return
+	}
 	var req struct {
 		CronExpr       string `json:"cron_expr"`
 		Timezone       string `json:"timezone"`
-		RetentionCount int `json:"retention_count"`
+		RetentionCount int    `json:"retention_count"`
 		RetentionDays  *int   `json:"retention_days"`
 		MaxConcurrent  int    `json:"max_concurrent"`
 		Enabled        *bool  `json:"enabled"`
@@ -39,12 +45,16 @@ func (s *Server) createPolicy(w http.ResponseWriter, r *http.Request) {
 	if req.MaxConcurrent == 0 {
 		req.MaxConcurrent = 1
 	}
+	if req.RetentionCount < 0 || req.MaxConcurrent < 1 {
+		writeError(w, 400, "validation_failed", "retention_count and max_concurrent must be positive")
+		return
+	}
 	enabled := true
 	if req.Enabled != nil {
 		enabled = *req.Enabled
 	}
 	now := time.Now().UTC()
-	item := db.BackupPolicy{ID: uuid.NewString(), DeploymentID: chiURL(r, "id"), Enabled: enabled, CronExpr: req.CronExpr, Timezone: defaultString(req.Timezone, "UTC"), RetentionCount: req.RetentionCount, RetentionDays: req.RetentionDays, MaxConcurrent: req.MaxConcurrent, NextRunAt: next, CreatedAt: now, UpdatedAt: now}
+	item := db.BackupPolicy{ID: uuid.NewString(), DeploymentID: deploymentID, Enabled: enabled, CronExpr: req.CronExpr, Timezone: defaultString(req.Timezone, "UTC"), RetentionCount: req.RetentionCount, RetentionDays: req.RetentionDays, MaxConcurrent: req.MaxConcurrent, NextRunAt: next, CreatedAt: now, UpdatedAt: now}
 	if err := s.DB.Create(&item).Error; err != nil {
 		writeError(w, 500, "internal_error", "Could not create policy")
 		return
@@ -93,12 +103,20 @@ func (s *Server) updatePolicy(w http.ResponseWriter, r *http.Request) {
 	}
 	updates := map[string]any{"cron_expr": cronExpr, "timezone": tz, "next_run_at": next, "updated_at": time.Now().UTC()}
 	if req.RetentionCount != nil {
+		if *req.RetentionCount < 0 {
+			writeError(w, 400, "validation_failed", "retention_count must be positive")
+			return
+		}
 		updates["retention_count"] = *req.RetentionCount
 	}
 	if req.RetentionDays != nil {
 		updates["retention_days"] = *req.RetentionDays
 	}
 	if req.MaxConcurrent != nil {
+		if *req.MaxConcurrent < 1 {
+			writeError(w, 400, "validation_failed", "max_concurrent must be positive")
+			return
+		}
 		updates["max_concurrent"] = *req.MaxConcurrent
 	}
 	if req.Enabled != nil {
@@ -114,13 +132,38 @@ func (s *Server) deletePolicy(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) enablePolicy(w http.ResponseWriter, r *http.Request) {
-	s.DB.Model(&db.BackupPolicy{}).Where("id = ?", chiURL(r, "id")).Updates(map[string]any{"enabled": true, "updated_at": time.Now().UTC()})
+	var item db.BackupPolicy
+	if err := s.DB.First(&item, "id = ?", chiURL(r, "id")).Error; err != nil {
+		writeError(w, 404, "not_found", "Policy not found")
+		return
+	}
+	next, err := nextRun(item.CronExpr, item.Timezone, time.Now().UTC())
+	if err != nil {
+		writeError(w, 400, "validation_failed", "Invalid cron expression or timezone")
+		return
+	}
+	s.DB.Model(&item).Updates(map[string]any{"enabled": true, "next_run_at": next, "updated_at": time.Now().UTC()})
 	s.getPolicy(w, r)
 }
 
 func (s *Server) disablePolicy(w http.ResponseWriter, r *http.Request) {
 	s.DB.Model(&db.BackupPolicy{}).Where("id = ?", chiURL(r, "id")).Updates(map[string]any{"enabled": false, "updated_at": time.Now().UTC()})
 	s.getPolicy(w, r)
+}
+
+func (s *Server) listPolicyRuns(w http.ResponseWriter, r *http.Request) {
+	policyID := chiURL(r, "id")
+	var policy db.BackupPolicy
+	if err := s.DB.Select("id").First(&policy, "id = ?", policyID).Error; err != nil {
+		writeError(w, 404, "not_found", "Policy not found")
+		return
+	}
+	var items []db.BackupJob
+	if err := s.DB.Where("policy_id = ?", policyID).Order("created_at desc").Find(&items).Error; err != nil {
+		writeError(w, 500, "internal_error", "Could not load policy runs")
+		return
+	}
+	writeJSON(w, 200, backupsWithArtifacts(s, items))
 }
 
 func nextRun(expr, timezone string, from time.Time) (time.Time, error) {

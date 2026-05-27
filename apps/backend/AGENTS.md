@@ -4,44 +4,7 @@ Instrucciones especificas para `apps/backend`.
 
 Este paquete contiene el backend Go self-hosted y el runner Docker de BackupForge.
 
-## Estructura
 
-```text
-apps/backend/
-├── cmd/
-│   ├── server/
-│   └── runner/
-├── internal/
-│   ├── api/
-│   ├── auth/
-│   ├── config/
-│   ├── db/
-│   ├── dockerexec/
-│   ├── events/
-│   ├── jobs/
-│   ├── notifications/
-│   ├── runner/
-│   ├── scheduler/
-│   ├── secrets/
-│   ├── storage/
-│   └── telemetry/
-├── migrations/
-├── docker/
-├── docs/
-└── scripts/
-```
-
-## Comandos
-
-```bash
-go run ./cmd/server
-go test ./...
-air
-sh scripts/build-runner.sh
-sh scripts/build-server.sh
-docker compose -f docker/docker-compose.minio.yml up -d
-docker compose -f docker/docker-compose.yml up --build
-```
 
 ## Go y arquitectura
 
@@ -134,40 +97,6 @@ Mantener errores con esta forma:
 }
 ```
 
-Endpoints principales:
-
-```text
-POST /api/auth/login
-POST /api/auth/logout
-GET  /api/auth/me
-GET  /api/auth/sessions
-DELETE /api/auth/sessions/{id}
-GET  /api/setup/status
-POST /api/setup/admin
-GET  /api/projects
-POST /api/projects
-GET  /api/deployments
-POST /api/deployments
-POST /api/deployments/{id}/backups
-GET  /api/deployments/{id}/backups
-GET  /api/backups/{id}
-GET  /api/backups/{id}/download-url?artifact_type=backup_zip
-POST /api/backups/{id}/cancel
-GET  /api/deployments/{id}/policies
-POST /api/deployments/{id}/policies
-GET  /api/policies/{id}
-PATCH /api/policies/{id}
-DELETE /api/policies/{id}
-POST /api/policies/{id}/enable
-POST /api/policies/{id}/disable
-GET  /api/events
-GET  /healthz
-GET  /readyz
-POST /api/runner/jobs/{id}/progress
-POST /api/runner/jobs/{id}/logs
-POST /api/runner/jobs/{id}/complete
-POST /api/runner/jobs/{id}/fail
-```
 
 Callbacks de runner requieren `Authorization: Bearer <RUNNER_TOKEN>`.
 
