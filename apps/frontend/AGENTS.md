@@ -7,12 +7,12 @@ Este paquete contiene la UI TanStack Start de BackupForge.
 ## Comandos
 
 ```bash
-npm run dev
-npm run build
-npm run test
-npm run lint
-npm run format
-npm run check
+pnpm run dev
+pnpm run build
+pnpm run test
+pnpm run lint
+pnpm run format
+pnpm run check
 ```
 
 ## Stack
@@ -50,4 +50,4 @@ BackupForge es una herramienta operacional. La UI debe sentirse sobria, clara y 
 - Centralizar cliente HTTP y manejo de errores.
 - Tratar `401` y `403` de forma consistente.
 - Agregar tests para flujos y componentes cuando el cambio toque comportamiento.
-- Ejecutar `npm run check` y `npm run build` cuando sea viable antes de cerrar cambios frontend.
+- Ejecutar `pnpm run check` y `pnpm run build` cuando sea viable antes de cerrar cambios frontend.

@@ -72,12 +72,12 @@ Frontend:
 Desde la raiz:
 
 ```bash
-npm run frontend:dev
-npm run frontend:build
-npm run frontend:test
-npm run frontend:check
-npm run backend:test
-npm run backend:server
+pnpm run frontend:dev
+pnpm run frontend:build
+pnpm run frontend:test
+pnpm run frontend:check
+pnpm run backend:test
+pnpm run backend:server
 ```
 
 Desde `apps/backend`:
@@ -95,10 +95,10 @@ docker compose -f docker/docker-compose.yml up --build
 Desde `apps/frontend`:
 
 ```bash
-npm run dev
-npm run build
-npm run test
-npm run check
+pnpm run dev
+pnpm run build
+pnpm run test
+pnpm run check
 ```
 
 ## Arquitectura
@@ -123,7 +123,8 @@ El backend Go controla los backups, pero el runner ejecuta el comando real.
 
 ## Reglas de monorepo
 
-- Mantener dependencias y lockfiles dentro de la app que las usa.
+- Usar pnpm como unico package manager de JavaScript/TypeScript.
+- Mantener un solo lockfile de Node en la raiz: `pnpm-lock.yaml`.
 - No mezclar codigo Go en `apps/frontend` ni codigo frontend en `apps/backend`.
 - Documentar variables de entorno en el README o `.env.example` de la app correspondiente.
 - Si un cambio afecta contrato API, actualizar backend, frontend y OpenAPI en el mismo cambio.
