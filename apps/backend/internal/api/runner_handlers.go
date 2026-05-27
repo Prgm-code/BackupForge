@@ -25,6 +25,9 @@ type artifactRequest struct {
 }
 
 func (s *Server) authenticateRunner(w http.ResponseWriter, r *http.Request) (db.BackupJob, db.RunnerToken, bool) {
+	if !s.allowRateLimit(w, r, s.runnerJobRateLimit(), runnerRateLimitKey(r)) {
+		return db.BackupJob{}, db.RunnerToken{}, false
+	}
 	jobID := chiURL(r, "id")
 	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 	rt, err := jobs.ValidateRunnerToken(s.DB, jobID, token)

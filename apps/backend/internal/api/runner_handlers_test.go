@@ -91,6 +91,52 @@ func TestRunnerCompleteCompletesPreparingJobWithArtifacts(t *testing.T) {
 	}
 }
 
+func TestRunnerCallbacksRateLimitByJobAndToken(t *testing.T) {
+	gdb := openAPITestDB(t)
+	cfg := apiTestConfig()
+	cfg.RunnerJobRateLimitPerMinute = 1
+	cfg.RateLimitProgressiveBaseSeconds = 1
+	project := createAPITestProject(t, gdb)
+	deployment := createAPITestDeployment(t, gdb, project.ID)
+	job := createAPITestJob(t, gdb, deployment.ID, db.JobPreparing, time.Now().UTC())
+	token, err := jobs.CreateRunnerToken(gdb, job.ID, time.Hour)
+	if err != nil {
+		t.Fatalf("create runner token: %v", err)
+	}
+	broker := events.NewBroker()
+	srv := &Server{
+		DB:     gdb,
+		Cfg:    cfg,
+		Events: broker,
+		Jobs: jobs.Service{
+			DB:     gdb,
+			Cfg:    cfg,
+			Docker: &dockerexec.MockExecutor{},
+			Events: broker,
+		},
+	}
+	router := NewRouter(srv)
+
+	for i := 0; i < 2; i++ {
+		req := httptest.NewRequest(http.MethodPost, "/api/runner/jobs/"+job.ID+"/logs", bytes.NewBufferString(`{"level":"info","message":"hello"}`))
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if i == 0 && rec.Code != http.StatusOK {
+			t.Fatalf("expected first runner callback to succeed, got %d: %s", rec.Code, rec.Body.String())
+		}
+		if i == 1 {
+			if rec.Code != http.StatusTooManyRequests {
+				t.Fatalf("expected second runner callback to be rate limited, got %d: %s", rec.Code, rec.Body.String())
+			}
+			if rec.Header().Get("Retry-After") == "" {
+				t.Fatal("expected Retry-After header")
+			}
+		}
+	}
+}
+
 func apiTestArtifact(artifactType, key, contentType string, size int64) artifactRequest {
 	return artifactRequest{
 		ArtifactType: artifactType,

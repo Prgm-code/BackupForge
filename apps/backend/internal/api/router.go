@@ -27,9 +27,12 @@ type Server struct {
 	Jobs    jobs.Service
 	Events  *events.Broker
 	Storage *storage.Client
+
+	rateLimits *rateLimitStore
 }
 
 func NewRouter(s *Server) http.Handler {
+	s.rateLimitStore()
 	r := chi.NewRouter()
 	r.Use(requestLogMiddleware)
 	r.Use(s.originMiddleware)

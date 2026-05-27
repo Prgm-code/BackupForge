@@ -215,6 +215,36 @@ func TestJSONBodyLimitReturnsRequestTooLarge(t *testing.T) {
 	}
 }
 
+func TestLoginRateLimitByEmail(t *testing.T) {
+	gdb := openAPITestDB(t)
+	srv := authTestServer(gdb)
+	srv.Cfg.AuthIPRateLimitPerMinute = 100
+	srv.Cfg.AuthEmailRateLimitPerMinute = 1
+	srv.Cfg.RateLimitProgressiveBaseSeconds = 1
+	user := createAuthTestUser(t, gdb, db.RoleAdmin)
+	router := NewRouter(srv)
+
+	for i := 0; i < 2; i++ {
+		req := authTestRequest(http.MethodPost, "/api/auth/login", map[string]string{
+			"email":    user.Email,
+			"password": "wrong-password",
+		}, nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if i == 0 && rec.Code != http.StatusUnauthorized {
+			t.Fatalf("expected first login attempt to reach auth, got %d: %s", rec.Code, rec.Body.String())
+		}
+		if i == 1 {
+			if rec.Code != http.StatusTooManyRequests {
+				t.Fatalf("expected second login attempt to be rate limited, got %d: %s", rec.Code, rec.Body.String())
+			}
+			if rec.Header().Get("Retry-After") == "" {
+				t.Fatal("expected Retry-After header")
+			}
+		}
+	}
+}
+
 func authTestServer(gdb *gorm.DB) *Server {
 	cfg := apiTestConfig()
 	cfg.SessionCookieName = "backup_session"

@@ -17,6 +17,9 @@ func (s *Server) setupStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) setupAdmin(w http.ResponseWriter, r *http.Request) {
+	if !s.allowRateLimit(w, r, s.setupIPRateLimit(), requestIP(r)) {
+		return
+	}
 	var count int64
 	s.DB.Model(&db.User{}).Count(&count)
 	if count > 0 {
@@ -54,10 +57,18 @@ func (s *Server) setupAdmin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
+	if !s.allowRateLimit(w, r, s.loginIPRateLimit(), requestIP(r)) {
+		return
+	}
 	var req struct{ Email, Password string }
 	if err := decodeJSON(r, &req); err != nil {
 		writeDecodeJSONError(w, err)
 		return
+	}
+	if email := normalizeEmail(req.Email); email != "" {
+		if !s.allowRateLimit(w, r, s.loginEmailRateLimit(), email) {
+			return
+		}
 	}
 	var user db.User
 	if err := s.DB.First(&user, "email = ?", normalizeEmail(req.Email)).Error; err != nil || user.PasswordHash == nil || user.DisabledAt != nil || auth.CheckPassword(*user.PasswordHash, req.Password) != nil {
