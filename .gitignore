@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.vinxi/
+.output/
+.nitro/
+tmp/
+*.log
+*.db
+*.db-shm
+*.db-wal
+!.env.example
+/backup.zip
+/manifest.json
+/logs.txt

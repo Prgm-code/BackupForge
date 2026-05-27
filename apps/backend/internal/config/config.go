@@ -1,0 +1,135 @@
+package config
+
+import (
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type Config struct {
+	AppEnv        string
+	HTTPAddr      string
+	PublicBaseURL string
+	AllowedOrigins map[string]struct{}
+
+	DataDir      string
+	DatabasePath string
+
+	DockerHost          string
+	RunnerImage         string
+	BackupJobTimeout    time.Duration
+	KeepFailedContainers bool
+
+	SchedulerEnabled                  bool
+	SchedulerTick                     time.Duration
+	MaxConcurrentBackups              int
+	MaxConcurrentBackupsPerDeployment int
+
+	S3Endpoint           string
+	S3Region             string
+	S3Bucket             string
+	S3Prefix             string
+	S3AccessKeyID        string
+	S3SecretAccessKey    string
+	S3ForcePathStyle     bool
+	S3PresignedURLTTL    time.Duration
+
+	SessionCookieName string
+	SessionSecret     string
+	SessionTTL        time.Duration
+	SessionIdleTTL    time.Duration
+
+	SecretsEncryptionKey string
+	JobLogSQLiteLimit    int
+}
+
+func Load() Config {
+	appEnv := env("APP_ENV", "development")
+	cookieName := os.Getenv("SESSION_COOKIE_NAME")
+	if cookieName == "" {
+		if appEnv == "production" {
+			cookieName = "__Host-backup_session"
+		} else {
+			cookieName = "backup_session"
+		}
+	}
+	return Config{
+		AppEnv:        appEnv,
+		HTTPAddr:      env("HTTP_ADDR", ":8080"),
+		PublicBaseURL: env("PUBLIC_BASE_URL", "http://localhost:8080"),
+		AllowedOrigins: parseOrigins(env("ALLOWED_ORIGINS", "http://localhost:8080,http://localhost:3000")),
+
+		DataDir:      env("DATA_DIR", "/data"),
+		DatabasePath: env("DATABASE_PATH", "/data/backup-control.db"),
+
+		DockerHost:           env("DOCKER_HOST", "unix:///var/run/docker.sock"),
+		RunnerImage:          env("RUNNER_IMAGE", "convex-backup-runner:local"),
+		BackupJobTimeout:     seconds("BACKUP_JOB_TIMEOUT_SECONDS", 3600),
+		KeepFailedContainers: boolEnv("KEEP_FAILED_CONTAINERS", false),
+
+		SchedulerEnabled:                  boolEnv("SCHEDULER_ENABLED", true),
+		SchedulerTick:                     seconds("SCHEDULER_TICK_SECONDS", 30),
+		MaxConcurrentBackups:              intEnv("MAX_CONCURRENT_BACKUPS", 2),
+		MaxConcurrentBackupsPerDeployment: intEnv("MAX_CONCURRENT_BACKUPS_PER_DEPLOYMENT", 1),
+
+		S3Endpoint:        env("S3_ENDPOINT", "http://minio:9000"),
+		S3Region:          env("S3_REGION", "us-east-1"),
+		S3Bucket:          env("S3_BUCKET", "convex-backups"),
+		S3Prefix:          env("S3_PREFIX", ""),
+		S3AccessKeyID:     env("S3_ACCESS_KEY_ID", "minioadmin"),
+		S3SecretAccessKey: env("S3_SECRET_ACCESS_KEY", "minioadmin"),
+		S3ForcePathStyle:  boolEnv("S3_FORCE_PATH_STYLE", true),
+		S3PresignedURLTTL: seconds("S3_PRESIGNED_URL_TTL_SECONDS", 900),
+
+		SessionCookieName: cookieName,
+		SessionSecret:     os.Getenv("SESSION_SECRET"),
+		SessionTTL:        hours("SESSION_TTL_HOURS", 168),
+		SessionIdleTTL:    hours("SESSION_IDLE_TIMEOUT_HOURS", 24),
+
+		SecretsEncryptionKey: os.Getenv("SECRETS_ENCRYPTION_KEY"),
+		JobLogSQLiteLimit:    intEnv("JOB_LOG_SQLITE_LIMIT", 500),
+	}
+}
+
+func env(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func intEnv(key string, fallback int) int {
+	v, err := strconv.Atoi(os.Getenv(key))
+	if err != nil || v <= 0 {
+		return fallback
+	}
+	return v
+}
+
+func boolEnv(key string, fallback bool) bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv(key)))
+	if v == "" {
+		return fallback
+	}
+	return v == "1" || v == "true" || v == "yes"
+}
+
+func seconds(key string, fallback int) time.Duration {
+	return time.Duration(intEnv(key, fallback)) * time.Second
+}
+
+func hours(key string, fallback int) time.Duration {
+	return time.Duration(intEnv(key, fallback)) * time.Hour
+}
+
+func parseOrigins(raw string) map[string]struct{} {
+	out := map[string]struct{}{}
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part != "" {
+			out[part] = struct{}{}
+		}
+	}
+	return out
+}

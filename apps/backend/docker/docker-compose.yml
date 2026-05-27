@@ -1,0 +1,44 @@
+services:
+  backup-server:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.server
+    image: backup-server:local
+    environment:
+      APP_ENV: development
+      HTTP_ADDR: :8080
+      PUBLIC_BASE_URL: http://backup-server:8080
+      ALLOWED_ORIGINS: http://localhost:8080,http://localhost:3000
+      DATA_DIR: /data
+      DATABASE_PATH: /data/backup-control.db
+      DOCKER_HOST: unix:///var/run/docker.sock
+      RUNNER_IMAGE: convex-backup-runner:local
+      BACKUP_JOB_TIMEOUT_SECONDS: "3600"
+      KEEP_FAILED_CONTAINERS: "false"
+      SCHEDULER_ENABLED: "true"
+      SCHEDULER_TICK_SECONDS: "30"
+      MAX_CONCURRENT_BACKUPS: "2"
+      MAX_CONCURRENT_BACKUPS_PER_DEPLOYMENT: "1"
+      S3_ENDPOINT: http://minio:9000
+      S3_PRESIGNED_URL_TTL_SECONDS: "900"
+      S3_REGION: us-east-1
+      S3_BUCKET: convex-backups
+      S3_ACCESS_KEY_ID: minioadmin
+      S3_SECRET_ACCESS_KEY: minioadmin
+      S3_FORCE_PATH_STYLE: "true"
+      SESSION_SECRET: dev-session-secret
+      SECRETS_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+    volumes:
+      - backup_data:/data
+      - /var/run/docker.sock:/var/run/docker.sock
+    ports:
+      - "8080:8080"
+    networks:
+      - backupforge
+
+volumes:
+  backup_data:
+
+networks:
+  backupforge:
+    name: backupforge_dev

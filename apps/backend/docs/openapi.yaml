@@ -1,0 +1,1043 @@
+openapi: 3.1.0
+info:
+  title: BackupForge Orchestrator API
+  version: 0.1.0
+  description: Self-hosted API for orchestrating Convex backups with Docker runners and S3-compatible storage.
+servers:
+  - url: /
+    description: Same origin as the served Swagger UI.
+security:
+  - sessionCookie: []
+tags:
+  - name: Health
+  - name: Setup
+  - name: Auth
+  - name: Projects
+  - name: Deployments
+  - name: Policies
+  - name: Backups
+  - name: Events
+  - name: Runner
+paths:
+  /healthz:
+    get:
+      tags: [Health]
+      summary: Health check
+      security: []
+      responses:
+        "200":
+          description: Server is healthy.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusResponse"
+  /readyz:
+    get:
+      tags: [Health]
+      summary: Readiness check
+      security: []
+      responses:
+        "200":
+          description: Server is ready.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusResponse"
+  /api/setup/status:
+    get:
+      tags: [Setup]
+      summary: Check whether first-admin setup is required
+      security: []
+      responses:
+        "200":
+          description: Setup status.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [needs_setup]
+                properties:
+                  needs_setup:
+                    type: boolean
+  /api/setup/admin:
+    post:
+      tags: [Setup]
+      summary: Create the first administrator
+      description: Only succeeds while no users exist.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetupAdminRequest"
+      responses:
+        "201":
+          description: Admin created and session cookie set.
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Log in with email and password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Login succeeded and session cookie set.
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke current session
+      responses:
+        "200":
+          $ref: "#/components/responses/OKStatus"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      summary: Get current user
+      responses:
+        "200":
+          description: Current user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/auth/sessions:
+    get:
+      tags: [Auth]
+      summary: List active sessions for the current user
+      responses:
+        "200":
+          description: Active sessions.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Session"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/auth/sessions/{id}:
+    delete:
+      tags: [Auth]
+      summary: Revoke one of the current user's sessions
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          $ref: "#/components/responses/OKStatus"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/events:
+    get:
+      tags: [Events]
+      summary: Subscribe to authenticated server-sent events
+      responses:
+        "200":
+          description: Event stream. Reconnect clients should refresh state through REST endpoints.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/projects:
+    get:
+      tags: [Projects]
+      summary: List projects
+      responses:
+        "200":
+          description: Projects ordered by creation date descending.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Project"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Projects]
+      summary: Create a project
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProjectRequest"
+      responses:
+        "201":
+          description: Project created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/projects/{id}:
+    get:
+      tags: [Projects]
+      summary: Get a project
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: Project.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Projects]
+      summary: Update a project
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProjectRequest"
+      responses:
+        "200":
+          description: Project updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [Projects]
+      summary: Delete a project
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          $ref: "#/components/responses/OKStatus"
+  /api/deployments:
+    get:
+      tags: [Deployments]
+      summary: List deployments
+      responses:
+        "200":
+          description: Deployments ordered by creation date descending.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Deployment"
+    post:
+      tags: [Deployments]
+      summary: Create a deployment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateDeploymentRequest"
+      responses:
+        "201":
+          description: Deployment created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Deployment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+  /api/deployments/{id}:
+    get:
+      tags: [Deployments]
+      summary: Get a deployment
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: Deployment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Deployment"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Deployments]
+      summary: Update a deployment
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateDeploymentRequest"
+      responses:
+        "200":
+          description: Deployment updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Deployment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+    delete:
+      tags: [Deployments]
+      summary: Delete a deployment
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          $ref: "#/components/responses/OKStatus"
+  /api/deployments/{id}/policies:
+    get:
+      tags: [Policies]
+      summary: List policies for a deployment
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: Backup policies.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/BackupPolicy"
+    post:
+      tags: [Policies]
+      summary: Create a backup policy
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePolicyRequest"
+      responses:
+        "201":
+          description: Policy created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupPolicy"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+  /api/policies/{id}:
+    get:
+      tags: [Policies]
+      summary: Get a backup policy
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: Backup policy.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupPolicy"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Policies]
+      summary: Update a backup policy
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePolicyRequest"
+      responses:
+        "200":
+          description: Policy updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupPolicy"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [Policies]
+      summary: Delete a backup policy
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          $ref: "#/components/responses/OKStatus"
+  /api/policies/{id}/enable:
+    post:
+      tags: [Policies]
+      summary: Enable a backup policy
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: Policy enabled.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupPolicy"
+  /api/policies/{id}/disable:
+    post:
+      tags: [Policies]
+      summary: Disable a backup policy
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: Policy disabled.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupPolicy"
+  /api/deployments/{id}/backups:
+    get:
+      tags: [Backups]
+      summary: List backup jobs for a deployment
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: Backup jobs.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/BackupJob"
+    post:
+      tags: [Backups]
+      summary: Create a manual backup job
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "201":
+          description: Backup job created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupJob"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /api/backups/{id}:
+    get:
+      tags: [Backups]
+      summary: Get a backup job
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: Backup job.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupJob"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/backups/{id}/download-url:
+    get:
+      tags: [Backups]
+      summary: Create a temporary artifact download URL
+      parameters:
+        - $ref: "#/components/parameters/ID"
+        - name: artifact_type
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/ArtifactType"
+          description: Defaults to backup_zip.
+      responses:
+        "200":
+          description: Presigned URL.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadURLResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/backups/{id}/cancel:
+    post:
+      tags: [Backups]
+      summary: Cancel an active backup job
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: Current backup job state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackupJob"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /api/runner/jobs/{id}/progress:
+    post:
+      tags: [Runner]
+      summary: Report runner progress
+      security:
+        - runnerToken: []
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunnerProgressRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/OKStatus"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /api/runner/jobs/{id}/logs:
+    post:
+      tags: [Runner]
+      summary: Append a runner log line
+      security:
+        - runnerToken: []
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunnerLogRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/OKStatus"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /api/runner/jobs/{id}/complete:
+    post:
+      tags: [Runner]
+      summary: Mark a runner job complete and register artifacts
+      security:
+        - runnerToken: []
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunnerCompleteRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/OKStatus"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /api/runner/jobs/{id}/fail:
+    post:
+      tags: [Runner]
+      summary: Mark a runner job failed
+      security:
+        - runnerToken: []
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunnerFailRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/OKStatus"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: backup_session
+      description: Uses backup_session in development or __Host-backup_session in production/configured deployments.
+    runnerToken:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+  parameters:
+    ID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    OKStatus:
+      description: Operation succeeded.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/StatusResponse"
+    BadRequest:
+      description: Invalid request.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Unauthorized:
+      description: Authentication failed or is missing.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: Resource not found.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Conflict:
+      description: Request conflicts with current resource state.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+  schemas:
+    Timestamp:
+      type: string
+      format: date-time
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+    StatusResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          example: ok
+    SetupAdminRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        name:
+          type: string
+        password:
+          type: string
+          format: password
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+    User:
+      type: object
+      required: [id, email, role]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        name:
+          type:
+            - string
+            - "null"
+        role:
+          type: string
+          example: admin
+    Session:
+      type: object
+      required: [id, user_id, user_agent, ip_address, expires_at, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        token_hash:
+          type: string
+          description: Present in the current API response; clients should not depend on it long-term.
+        user_agent:
+          type: string
+        ip_address:
+          type: string
+        expires_at:
+          $ref: "#/components/schemas/Timestamp"
+        created_at:
+          $ref: "#/components/schemas/Timestamp"
+        last_seen_at:
+          anyOf:
+            - $ref: "#/components/schemas/Timestamp"
+            - type: "null"
+        revoked_at:
+          anyOf:
+            - $ref: "#/components/schemas/Timestamp"
+            - type: "null"
+    ProjectRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+    Project:
+      type: object
+      required: [ID, Name, CreatedAt, UpdatedAt]
+      properties:
+        ID:
+          type: string
+          format: uuid
+        Name:
+          type: string
+        CreatedAt:
+          $ref: "#/components/schemas/Timestamp"
+        UpdatedAt:
+          $ref: "#/components/schemas/Timestamp"
+    DeploymentKind:
+      type: string
+      enum: [self_hosted, convex_cloud]
+    CreateDeploymentRequest:
+      type: object
+      required: [project_id, name]
+      properties:
+        project_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        kind:
+          $ref: "#/components/schemas/DeploymentKind"
+        convex_url:
+          type: string
+          format: uri
+        convex_admin_key:
+          type: string
+          format: password
+          writeOnly: true
+        include_file_storage:
+          type: boolean
+    UpdateDeploymentRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        convex_url:
+          type: string
+          format: uri
+        include_file_storage:
+          type: boolean
+    Deployment:
+      type: object
+      required: [id, project_id, name, kind, include_file_storage, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        kind:
+          $ref: "#/components/schemas/DeploymentKind"
+        convex_url:
+          type:
+            - string
+            - "null"
+          format: uri
+        include_file_storage:
+          type: boolean
+        created_at:
+          $ref: "#/components/schemas/Timestamp"
+        updated_at:
+          $ref: "#/components/schemas/Timestamp"
+    CreatePolicyRequest:
+      type: object
+      required: [cron_expr]
+      properties:
+        cron_expr:
+          type: string
+          example: "0 2 * * *"
+        timezone:
+          type: string
+          default: UTC
+        retention_count:
+          type: integer
+          default: 7
+        retention_days:
+          type: integer
+          nullable: true
+        max_concurrent:
+          type: integer
+          default: 1
+        enabled:
+          type: boolean
+          default: true
+    UpdatePolicyRequest:
+      type: object
+      properties:
+        cron_expr:
+          type: string
+        timezone:
+          type: string
+        retention_count:
+          type: integer
+        retention_days:
+          type: integer
+          nullable: true
+        max_concurrent:
+          type: integer
+        enabled:
+          type: boolean
+    BackupPolicy:
+      type: object
+      required: [ID, DeploymentID, Enabled, CronExpr, Timezone, RetentionCount, MaxConcurrent, NextRunAt, CreatedAt, UpdatedAt]
+      properties:
+        ID:
+          type: string
+          format: uuid
+        DeploymentID:
+          type: string
+          format: uuid
+        Enabled:
+          type: boolean
+        CronExpr:
+          type: string
+        Timezone:
+          type: string
+        RetentionCount:
+          type: integer
+        RetentionDays:
+          type:
+            - integer
+            - "null"
+        MaxConcurrent:
+          type: integer
+        NextRunAt:
+          $ref: "#/components/schemas/Timestamp"
+        LastRunAt:
+          anyOf:
+            - $ref: "#/components/schemas/Timestamp"
+            - type: "null"
+        CreatedAt:
+          $ref: "#/components/schemas/Timestamp"
+        UpdatedAt:
+          $ref: "#/components/schemas/Timestamp"
+    BackupJobStatus:
+      type: string
+      enum: [queued, claimed, preparing, exporting, uploading, verifying, completed, failed, cancelled, expired]
+    BackupJob:
+      type: object
+      required: [ID, DeploymentID, Source, Status, Attempt, MaxAttempts, CreatedAt, UpdatedAt]
+      properties:
+        ID:
+          type: string
+          format: uuid
+        DeploymentID:
+          type: string
+          format: uuid
+        PolicyID:
+          type:
+            - string
+            - "null"
+          format: uuid
+        Source:
+          type: string
+          enum: [manual, scheduled]
+        Status:
+          $ref: "#/components/schemas/BackupJobStatus"
+        Attempt:
+          type: integer
+        MaxAttempts:
+          type: integer
+        DockerContainerID:
+          type:
+            - string
+            - "null"
+        ErrorMessage:
+          type:
+            - string
+            - "null"
+        StartedAt:
+          anyOf:
+            - $ref: "#/components/schemas/Timestamp"
+            - type: "null"
+        FinishedAt:
+          anyOf:
+            - $ref: "#/components/schemas/Timestamp"
+            - type: "null"
+        CreatedAt:
+          $ref: "#/components/schemas/Timestamp"
+        UpdatedAt:
+          $ref: "#/components/schemas/Timestamp"
+    ArtifactType:
+      type: string
+      enum: [backup_zip, manifest_json, logs_txt]
+    BackupArtifact:
+      type: object
+      required: [id, job_id, artifact_type, provider, bucket, object_key, size_bytes, sha256, content_type, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        job_id:
+          type: string
+          format: uuid
+        artifact_type:
+          $ref: "#/components/schemas/ArtifactType"
+        provider:
+          type: string
+          example: s3
+        endpoint:
+          type:
+            - string
+            - "null"
+        bucket:
+          type: string
+        object_key:
+          type: string
+        size_bytes:
+          type: integer
+          format: int64
+        sha256:
+          type: string
+          minLength: 64
+          maxLength: 64
+        content_type:
+          type: string
+        created_at:
+          $ref: "#/components/schemas/Timestamp"
+    DownloadURLResponse:
+      type: object
+      required: [url, expires_at]
+      properties:
+        url:
+          type: string
+          format: uri
+        expires_at:
+          $ref: "#/components/schemas/Timestamp"
+    RunnerProgressRequest:
+      type: object
+      properties:
+        status:
+          $ref: "#/components/schemas/BackupJobStatus"
+        message:
+          type: string
+    RunnerLogRequest:
+      type: object
+      required: [message]
+      properties:
+        level:
+          type: string
+          default: info
+        message:
+          type: string
+    RunnerCompleteRequest:
+      type: object
+      required: [artifacts]
+      properties:
+        artifacts:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/ArtifactRequest"
+    ArtifactRequest:
+      type: object
+      required: [artifact_type, bucket, object_key, size_bytes, sha256]
+      properties:
+        artifact_type:
+          $ref: "#/components/schemas/ArtifactType"
+        provider:
+          type: string
+          default: s3
+        endpoint:
+          type: string
+        bucket:
+          type: string
+        object_key:
+          type: string
+        size_bytes:
+          type: integer
+          format: int64
+        sha256:
+          type: string
+          minLength: 64
+          maxLength: 64
+        content_type:
+          type: string
+    RunnerFailRequest:
+      type: object
+      required: [error_message]
+      properties:
+        error_message:
+          type: string

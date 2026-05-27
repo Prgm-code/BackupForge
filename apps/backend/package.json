@@ -1,0 +1,14 @@
+{
+  "name": "@backupforge/backend",
+  "private": true,
+  "scripts": {
+    "dev": "HTTP_ADDR=:18080 PUBLIC_BASE_URL=http://localhost:18080 DATA_DIR=./data DATABASE_PATH=./data/backup-control.db S3_ENDPOINT=http://localhost:9000 air",
+    "server": "go run ./cmd/server",
+    "server:local": "HTTP_ADDR=:18080 PUBLIC_BASE_URL=http://localhost:18080 DATA_DIR=./data DATABASE_PATH=./data/backup-control.db S3_ENDPOINT=http://localhost:9000 go run ./cmd/server",
+    "test": "go test ./...",
+    "build:server": "sh scripts/build-server.sh",
+    "build:runner": "sh scripts/build-runner.sh",
+    "minio": "docker compose -f docker/docker-compose.minio.yml up -d",
+    "compose": "docker compose -f docker/docker-compose.yml up --build"
+  }
+}
