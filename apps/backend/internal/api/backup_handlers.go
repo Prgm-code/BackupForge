@@ -110,7 +110,11 @@ func (s *Server) cancelBackup(w http.ResponseWriter, r *http.Request) {
 func expectedPrefixForJob(srv *Server, job db.BackupJob) string {
 	var dep db.Deployment
 	srv.DB.First(&dep, "id = ?", job.DeploymentID)
-	return storage.BuildPrefix(srv.Cfg.S3Prefix, dep.ProjectID, dep.ID, job.ID, job.CreatedAt)
+	at := job.CreatedAt
+	if job.StartedAt != nil {
+		at = *job.StartedAt
+	}
+	return storage.BuildPrefix(srv.Cfg.S3Prefix, dep.ProjectID, dep.ID, job.ID, at)
 }
 
 func validSHA(v string) bool {

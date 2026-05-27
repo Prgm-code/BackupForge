@@ -10,6 +10,9 @@
     "frontend:check": "pnpm --dir apps/frontend run check",
     "backend:dev": "cd apps/backend && pnpm run dev",
     "backend:server": "cd apps/backend && pnpm run server:local",
+    "backend:build": "pnpm run backend:build:server && pnpm run backend:build:runner",
+    "backend:build:server": "pnpm --dir apps/backend run build:server",
+    "backend:build:runner": "pnpm --dir apps/backend run build:runner",
     "backend:stop": "fuser -k 18080/tcp || true",
     "backend:test": "cd apps/backend && pnpm run test"
   }

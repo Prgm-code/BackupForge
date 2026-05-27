@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"backup-forge-orchestrator/internal/jobs"
 	"backup-forge-orchestrator/internal/storage"
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 type artifactRequest struct {
@@ -48,10 +50,14 @@ func (s *Server) runnerProgress(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "bad_request", "Invalid JSON")
 		return
 	}
+	eventStatus := req.Status
 	if req.Status != "" && req.Status != job.Status {
-		_ = s.Jobs.Transition(&job, req.Status)
+		if err := s.Jobs.Transition(&job, req.Status); err != nil {
+			eventStatus = ""
+			s.Jobs.RecordLog(job.ID, "warn", "Ignored runner status transition "+job.Status+" -> "+req.Status+": "+err.Error())
+		}
 	}
-	s.Events.Publish("backup_job.progress", map[string]any{"job_id": job.ID, "status": req.Status, "message": req.Message})
+	s.Events.Publish("backup_job.progress", map[string]any{"job_id": job.ID, "status": eventStatus, "message": req.Message})
 	if strings.TrimSpace(req.Message) != "" {
 		message := req.Message
 		if req.Status != "" {
@@ -93,6 +99,7 @@ func (s *Server) runnerComplete(w http.ResponseWriter, r *http.Request) {
 	}
 	prefix := expectedPrefixForJob(s, job)
 	now := time.Now().UTC()
+	artifacts := make([]db.BackupArtifact, 0, len(req.Artifacts))
 	for _, a := range req.Artifacts {
 		if a.ArtifactType != db.ArtifactBackupZip && a.ArtifactType != db.ArtifactManifestJSON && a.ArtifactType != db.ArtifactLogsTxt {
 			writeError(w, 400, "validation_failed", "Invalid artifact_type")
@@ -103,23 +110,53 @@ func (s *Server) runnerComplete(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		endpoint := a.Endpoint
-		art := db.BackupArtifact{ID: uuid.NewString(), JobID: job.ID, ArtifactType: a.ArtifactType, Provider: defaultString(a.Provider, "s3"), Endpoint: &endpoint, Bucket: a.Bucket, ObjectKey: a.ObjectKey, SizeBytes: a.SizeBytes, SHA256: a.SHA256, ContentType: defaultString(a.ContentType, "application/octet-stream"), CreatedAt: now}
-		if err := s.DB.Create(&art).Error; err != nil {
-			writeError(w, 500, "internal_error", "Could not save artifact")
+		artifacts = append(artifacts, db.BackupArtifact{ID: uuid.NewString(), JobID: job.ID, ArtifactType: a.ArtifactType, Provider: defaultString(a.Provider, "s3"), Endpoint: &endpoint, Bucket: a.Bucket, ObjectKey: a.ObjectKey, SizeBytes: a.SizeBytes, SHA256: a.SHA256, ContentType: defaultString(a.ContentType, "application/octet-stream"), CreatedAt: now})
+	}
+
+	var completed db.BackupJob
+	savedArtifacts := make([]db.BackupArtifact, 0, len(artifacts))
+	if err := s.DB.Transaction(func(tx *gorm.DB) error {
+		var current db.BackupJob
+		if err := tx.First(&current, "id = ?", job.ID).Error; err != nil {
+			return err
+		}
+		if jobs.IsTerminal(current.Status) {
+			return errRunnerJobNotActive
+		}
+		for _, art := range artifacts {
+			saved, err := saveBackupArtifact(tx, art)
+			if err != nil {
+				return err
+			}
+			savedArtifacts = append(savedArtifacts, saved)
+		}
+		if err := tx.Model(&current).Updates(map[string]any{"status": db.JobCompleted, "finished_at": now, "updated_at": now}).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&rt).Update("used_at", now).Error; err != nil {
+			return err
+		}
+		current.Status = db.JobCompleted
+		current.FinishedAt = &now
+		current.UpdatedAt = now
+		completed = current
+		return nil
+	}); err != nil {
+		if errors.Is(err, errRunnerJobNotActive) {
+			writeError(w, 409, "conflict", "Job is not active")
 			return
 		}
-		s.Events.Publish("artifact.created", art)
-	}
-	if err := s.Jobs.Transition(&job, db.JobCompleted); err != nil {
-		writeError(w, 409, "conflict", err.Error())
+		writeError(w, 500, "internal_error", "Could not complete backup")
 		return
 	}
-	s.DB.Model(&rt).Update("used_at", now)
+	for _, art := range savedArtifacts {
+		s.Events.Publish("artifact.created", art)
+	}
 	s.Jobs.RecordLog(job.ID, "info", "Backup completed successfully")
 	if job.DockerContainerID != nil {
 		_ = s.Jobs.Docker.RemoveContainer(r.Context(), *job.DockerContainerID)
 	}
-	s.Events.Publish("backup_job.completed", job)
+	s.Events.Publish("backup_job.completed", completed)
 	writeJSON(w, 200, map[string]string{"status": "ok"})
 }
 
@@ -150,4 +187,37 @@ func (s *Server) runnerFail(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Events.Publish("backup_job.failed", job)
 	writeJSON(w, 200, map[string]string{"status": "ok"})
+}
+
+var errRunnerJobNotActive = errors.New("runner job is not active")
+
+func saveBackupArtifact(tx *gorm.DB, art db.BackupArtifact) (db.BackupArtifact, error) {
+	var existing db.BackupArtifact
+	err := tx.Where("job_id = ? AND artifact_type = ?", art.JobID, art.ArtifactType).First(&existing).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return art, tx.Create(&art).Error
+	}
+	if err != nil {
+		return db.BackupArtifact{}, err
+	}
+	updates := map[string]any{
+		"provider":     art.Provider,
+		"endpoint":     art.Endpoint,
+		"bucket":       art.Bucket,
+		"object_key":   art.ObjectKey,
+		"size_bytes":   art.SizeBytes,
+		"sha256":       art.SHA256,
+		"content_type": art.ContentType,
+	}
+	if err := tx.Model(&existing).Updates(updates).Error; err != nil {
+		return db.BackupArtifact{}, err
+	}
+	existing.Provider = art.Provider
+	existing.Endpoint = art.Endpoint
+	existing.Bucket = art.Bucket
+	existing.ObjectKey = art.ObjectKey
+	existing.SizeBytes = art.SizeBytes
+	existing.SHA256 = art.SHA256
+	existing.ContentType = art.ContentType
+	return existing, nil
 }

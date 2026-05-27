@@ -153,6 +153,8 @@ func (s Service) Launch(ctx context.Context, jobID string) error {
 	prefix := storage.BuildPrefix(s.Cfg.S3Prefix, job.Deployment.ProjectID, job.DeploymentID, job.ID, startedAt)
 	env := map[string]string{
 		"JOB_ID":                       job.ID,
+		"PROJECT_NAME":                 job.Deployment.Project.Name,
+		"DEPLOYMENT_NAME":              job.Deployment.Name,
 		"SERVER_URL":                   s.Cfg.PublicBaseURL,
 		"RUNNER_TOKEN":                 token,
 		"CONVEX_SELF_HOSTED_URL":       deref(job.Deployment.ConvexURL),
@@ -176,13 +178,29 @@ func (s Service) Launch(ctx context.Context, jobID string) error {
 		s.RecordLog(job.ID, "error", "Could not start runner container: "+err.Error())
 		return err
 	}
-	if err := s.DB.Model(&job).Updates(map[string]any{"status": db.JobPreparing, "docker_container_id": res.ContainerID, "updated_at": time.Now().UTC()}).Error; err != nil {
-		log.Printf("[jobs]\n  action  : backup.launch\n  step    : status.preparing.error\n  job     : %s\n  container: %s\n  error   : %v", job.ID, res.ContainerID, err)
-		s.RecordLog(job.ID, "error", "Runner container started but job update failed: "+err.Error())
-		return err
+	prepareAt := time.Now().UTC()
+	result := s.DB.Model(&db.BackupJob{}).
+		Where("id = ? AND status = ?", job.ID, db.JobClaimed).
+		Updates(map[string]any{"status": db.JobPreparing, "docker_container_id": res.ContainerID, "updated_at": prepareAt})
+	if result.Error != nil {
+		log.Printf("[jobs]\n  action  : backup.launch\n  step    : status.preparing.error\n  job     : %s\n  container: %s\n  error   : %v", job.ID, res.ContainerID, result.Error)
+		s.RecordLog(job.ID, "error", "Runner container started but job update failed: "+result.Error.Error())
+		return result.Error
 	}
-	job.Status = db.JobPreparing
-	job.DockerContainerID = &res.ContainerID
+	if result.RowsAffected == 0 {
+		if err := s.DB.Model(&db.BackupJob{}).Where("id = ?", job.ID).UpdateColumn("docker_container_id", res.ContainerID).Error; err != nil {
+			log.Printf("[jobs]\n  action  : backup.launch\n  step    : container_id.update.error\n  job     : %s\n  container: %s\n  error   : %v", job.ID, res.ContainerID, err)
+			s.RecordLog(job.ID, "error", "Runner container started but container id update failed: "+err.Error())
+			return err
+		}
+		if err := s.DB.First(&job, "id = ?", job.ID).Error; err != nil {
+			return err
+		}
+	} else {
+		job.Status = db.JobPreparing
+		job.DockerContainerID = &res.ContainerID
+		job.UpdatedAt = prepareAt
+	}
 	s.Events.Publish("backup_job.updated", job)
 	s.Events.Publish("backup_job.started", job)
 	s.RecordLog(job.ID, "info", "Runner container started: "+shortID(res.ContainerID))

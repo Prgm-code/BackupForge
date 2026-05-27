@@ -81,7 +81,7 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 
 	manifestPath := filepath.Join(artDir, "manifest.json")
-	manifest := map[string]any{"job_id": cfg.JobID, "created_at": time.Now().UTC(), "backup_filename": backupName, "backup_sha256": backupSHA, "backup_size_bytes": backupSize}
+	manifest := backupManifest(cfg, backupName, backupSHA, backupSize, time.Now().UTC())
 	mf, _ := os.Create(manifestPath)
 	_ = json.NewEncoder(mf).Encode(manifest)
 	_ = mf.Close()
@@ -175,6 +175,18 @@ func exportedBackupArtifact(outDir string) (string, string, error) {
 	sort.Strings(paths)
 	path := paths[len(paths)-1]
 	return path, filepath.Base(path), nil
+}
+
+func backupManifest(cfg Config, backupName, backupSHA string, backupSize int64, createdAt time.Time) map[string]any {
+	return map[string]any{
+		"job_id":            cfg.JobID,
+		"project_name":      cfg.ProjectName,
+		"deployment_name":   cfg.DeploymentName,
+		"created_at":        createdAt,
+		"backup_filename":   backupName,
+		"backup_sha256":     backupSHA,
+		"backup_size_bytes": backupSize,
+	}
 }
 
 func reportProgress(client CallbackClient, cfg Config, logPath, status, message string) {

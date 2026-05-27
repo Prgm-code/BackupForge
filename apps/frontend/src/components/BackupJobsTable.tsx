@@ -79,6 +79,8 @@ export function BackupJobsTable({
 						const backupArtifact = job.Artifacts?.find(
 							(artifact) => artifact.ArtifactType === "backup_zip",
 						);
+						const downloadableArtifact =
+							job.Status === "completed" ? backupArtifact : undefined;
 						return (
 							<tr key={job.ID}>
 								<td>
@@ -86,14 +88,16 @@ export function BackupJobsTable({
 								</td>
 								<td>{executionMethod(job.Source)}</td>
 								<td className="wrap-anywhere">
-									{backupArtifact ? (
+									{downloadableArtifact ? (
 										<>
 											<div className="file-cell-head">
-												<strong>{fileName(backupArtifact.ObjectKey)}</strong>
+												<strong>
+													{fileName(downloadableArtifact.ObjectKey)}
+												</strong>
 												<button
 													type="button"
 													className="icon-btn btn-ghost"
-													aria-label={`Download ${fileName(backupArtifact.ObjectKey)}`}
+													aria-label={`Download ${fileName(downloadableArtifact.ObjectKey)}`}
 													title="Download backup zip"
 													onClick={() => downloadBackup(job.ID)}
 												>
@@ -101,14 +105,15 @@ export function BackupJobsTable({
 												</button>
 											</div>
 											<div className="table-subtle mono">
-												{backupArtifact.Bucket}/{backupArtifact.ObjectKey}
+												{downloadableArtifact.Bucket}/
+												{downloadableArtifact.ObjectKey}
 											</div>
 										</>
 									) : (
 										<span className="table-subtle">Pending artifact</span>
 									)}
 								</td>
-								<td>{formatBytes(backupArtifact?.SizeBytes)}</td>
+								<td>{formatBytes(downloadableArtifact?.SizeBytes)}</td>
 								<td>
 									{deployments.find(
 										(deployment) => deployment.id === job.DeploymentID,
