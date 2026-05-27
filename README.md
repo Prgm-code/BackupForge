@@ -1,5 +1,7 @@
 # BackupForge
 
+![BackupForge logo](apps/frontend/src/assets/logo.png)
+
 BackupForge is a self-hosted backup control plane for Convex deployments.
 
 It is a development-stage open source project that is intentionally a little
