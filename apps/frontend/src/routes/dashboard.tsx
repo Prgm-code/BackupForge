@@ -1,13 +1,14 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Play, Plus, Server } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { AppShell } from "../components/AppShell";
 import { BackupJobsTable } from "../components/BackupJobsTable";
 import { Button } from "../components/ui/Button";
 import { ErrorNotice } from "../components/ui/ErrorNotice";
+import { SelectInput } from "../components/ui/SelectInput";
 import { Skeleton } from "../components/ui/Skeleton";
 import type { BackupJob } from "../lib/api/types";
-import { formatDate } from "../lib/format";
+import { formatDate, projectId, projectName } from "../lib/format";
 import {
 	canDownloadArtifacts,
 	canRunBackups,
@@ -24,10 +25,16 @@ import { useCreateBackupMutation } from "../lib/query/mutations";
 import { activeStatuses } from "../lib/status";
 
 export const Route = createFileRoute("/dashboard")({
+	validateSearch: (search: Record<string, unknown>) => ({
+		deploymentId:
+			typeof search.deploymentId === "string" ? search.deploymentId : "",
+	}),
 	component: DashboardRoute,
 });
 
 function DashboardRoute() {
+	const navigate = useNavigate({ from: "/dashboard" });
+	const { deploymentId } = Route.useSearch();
 	const projectsQuery = useProjectsQuery();
 	const meQuery = useMeQuery();
 	const deploymentsQuery = useDeploymentsQuery();
@@ -40,6 +47,7 @@ function DashboardRoute() {
 	const canWrite = canWriteResources(meQuery.data);
 	const canRun = canRunBackups(meQuery.data);
 	const canDownload = canDownloadArtifacts(meQuery.data);
+	const [mutationError, setMutationError] = useState("");
 	const jobs = useMemo(
 		() =>
 			backupQueries
@@ -52,6 +60,7 @@ function DashboardRoute() {
 		deploymentsQuery.isLoading ||
 		backupQueries.some((query) => query.isLoading);
 	const error = firstError(
+		mutationError,
 		projectsQuery.error,
 		deploymentsQuery.error,
 		...backupQueries.map((query) => query.error),
@@ -59,14 +68,28 @@ function DashboardRoute() {
 	const activeJobs =
 		jobs.filter((job) => activeStatuses.includes(job.Status)).length ?? 0;
 	const failedJobs = jobs.filter((job) => job.Status === "failed").length ?? 0;
+	const selectedDeployment =
+		deployments.find((deployment) => deployment.id === deploymentId) ??
+		deployments[0] ??
+		null;
+	const selectedDeploymentId = selectedDeployment?.id ?? "";
 
-	async function runFirstBackup() {
-		if (!canRun) {
+	function projectLabel(id: string) {
+		const project = projects.find((item) => projectId(item) === id);
+		return project ? projectName(project) : id;
+	}
+
+	async function runSelectedBackup() {
+		if (!canRun || !selectedDeploymentId) {
 			return;
 		}
-		const id = deployments[0]?.id;
-		if (id) {
-			await createBackup.mutateAsync(id);
+		try {
+			setMutationError("");
+			await createBackup.mutateAsync(selectedDeploymentId);
+		} catch (nextError) {
+			setMutationError(
+				queryErrorMessage(nextError) || "Could not start backup runner",
+			);
 		}
 	}
 
@@ -98,14 +121,46 @@ function DashboardRoute() {
 							</Link>
 						</>
 					) : null}
+					<label
+						className="backup-run-control"
+						htmlFor="dashboard-backup-deployment"
+					>
+						<span>Deployment</span>
+						<SelectInput
+							id="dashboard-backup-deployment"
+							aria-label="Backup deployment"
+							value={selectedDeploymentId}
+							onChange={(event) =>
+								navigate({
+									search: { deploymentId: event.currentTarget.value },
+								})
+							}
+							disabled={!deployments.length || !canRun}
+						>
+							{deployments.length === 0 ? (
+								<option value="">No deployments</option>
+							) : null}
+							{deployments.map((deployment) => (
+								<option key={deployment.id} value={deployment.id}>
+									{deployment.name} / {projectLabel(deployment.project_id)}
+								</option>
+							))}
+						</SelectInput>
+					</label>
 					<Button
 						variant="primary"
 						icon={<Play size={16} />}
-						onClick={runFirstBackup}
-						disabled={!deployments.length || createBackup.isPending || !canRun}
-						title={canRun ? "Run backup" : "Your role cannot run backups"}
+						onClick={runSelectedBackup}
+						disabled={
+							!selectedDeploymentId || createBackup.isPending || !canRun
+						}
+						title={
+							canRun && selectedDeployment
+								? `Run backup for ${selectedDeployment.name}`
+								: "Your role cannot run backups"
+						}
 					>
-						Run backup
+						{createBackup.isPending ? "Starting..." : "Run backup"}
 					</Button>
 				</div>
 			</div>
