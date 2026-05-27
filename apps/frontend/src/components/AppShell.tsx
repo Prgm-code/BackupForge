@@ -1,6 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect } from "react";
-import sidebarLogoUrl from "../assets/solo_logo_transp.png";
 import { type BackupForgeEvent, connectBackupForgeEvents } from "../lib/events";
 import { isUnauthenticatedQueryError } from "../lib/query/errors";
 import { useMeQuery } from "../lib/query/hooks";
@@ -54,7 +53,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 			<aside className="sidebar">
 				<div className="brand">
 					<img
-						src={sidebarLogoUrl}
+						src="/brand/mark.png"
 						alt=""
 						className="brand-logo"
 						aria-hidden="true"

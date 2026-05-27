@@ -53,6 +53,7 @@ func (s *Server) runnerProgress(w http.ResponseWriter, r *http.Request) {
 		writeDecodeJSONError(w, err)
 		return
 	}
+	req.Message = s.Jobs.LimitLogMessage(req.Message)
 	eventStatus := req.Status
 	if req.Status != "" && req.Status != job.Status {
 		if err := s.Jobs.Transition(&job, req.Status); err != nil {
@@ -84,7 +85,7 @@ func (s *Server) runnerLogs(w http.ResponseWriter, r *http.Request) {
 	if req.Level == "" {
 		req.Level = "info"
 	}
-	s.Jobs.RecordLog(job.ID, req.Level, req.Message)
+	s.Jobs.RecordLog(job.ID, jobs.NormalizeLogLevel(req.Level), req.Message)
 	writeJSON(w, 200, map[string]string{"status": "ok"})
 }
 
@@ -140,7 +141,7 @@ func (s *Server) runnerComplete(w http.ResponseWriter, r *http.Request) {
 		if err := tx.Model(&current).Updates(map[string]any{"status": db.JobCompleted, "finished_at": now, "updated_at": now}).Error; err != nil {
 			return err
 		}
-		if err := tx.Model(&rt).Update("used_at", now).Error; err != nil {
+		if err := tx.Model(&rt).Updates(map[string]any{"used_at": now, "revoked_at": now}).Error; err != nil {
 			return err
 		}
 		current.Status = db.JobCompleted
@@ -185,7 +186,7 @@ func (s *Server) runnerFail(w http.ResponseWriter, r *http.Request) {
 	job.ErrorMessage = &msg
 	s.Jobs.RecordLog(job.ID, "error", msg)
 	_ = s.Jobs.Transition(&job, db.JobFailed)
-	s.DB.Model(&rt).Update("used_at", now)
+	s.DB.Model(&rt).Updates(map[string]any{"used_at": now, "revoked_at": now})
 	notification := db.NotificationEvent{ID: uuid.NewString(), Type: "backup_failed", Status: "pending", Recipient: "admin", Subject: "Backup failed", Body: msg, NextAttemptAt: now, CreatedAt: now}
 	s.DB.Create(&notification)
 	s.Events.Publish("notification.created", notification)

@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"backup-forge-orchestrator/internal/config"
 	"backup-forge-orchestrator/internal/db"
@@ -231,6 +232,11 @@ func (s Service) Transition(job *db.BackupJob, next string) error {
 	if err := s.DB.Model(job).Updates(updates).Error; err != nil {
 		return err
 	}
+	if IsTerminal(next) {
+		if err := RevokeRunnerTokensForJob(s.DB, job.ID, now); err != nil {
+			return err
+		}
+	}
 	job.Status = next
 	job.UpdatedAt = now
 	if IsTerminal(next) {
@@ -254,9 +260,8 @@ func (s Service) RecordLog(jobID, level, message string) {
 	if jobID == "" || message == "" {
 		return
 	}
-	if level == "" {
-		level = "info"
-	}
+	level = NormalizeLogLevel(level)
+	message = s.LimitLogMessage(message)
 	var previous db.JobLog
 	if err := s.DB.Where("job_id = ?", jobID).Order("created_at desc").First(&previous).Error; err == nil {
 		if previous.Level == level && previous.Message == message {
@@ -281,6 +286,42 @@ func (s Service) RecordLog(jobID, level, message string) {
 		s.Events.Publish("backup_job.log", entry)
 	}
 	log.Printf("[jobs]\n  action  : job_log.create\n  result  : ok\n  job     : %s\n  level   : %s\n  message : %s", jobID, level, message)
+}
+
+func NormalizeLogLevel(level string) string {
+	switch strings.ToLower(strings.TrimSpace(level)) {
+	case "debug", "info", "warn", "error":
+		return strings.ToLower(strings.TrimSpace(level))
+	default:
+		return "info"
+	}
+}
+
+func (s Service) LimitLogMessage(message string) string {
+	return limitLogMessage(message, s.Cfg.JobLogMessageMaxBytes)
+}
+
+func limitLogMessage(message string, maxBytes int) string {
+	if maxBytes <= 0 {
+		maxBytes = 8192
+	}
+	if len(message) <= maxBytes {
+		return message
+	}
+	if maxBytes <= len("...[truncated]") {
+		return truncateValidUTF8(message, maxBytes)
+	}
+	limit := maxBytes - len("...[truncated]")
+	truncated := truncateValidUTF8(message, limit)
+	return truncated + "...[truncated]"
+}
+
+func truncateValidUTF8(message string, maxBytes int) string {
+	truncated := message[:maxBytes]
+	for !utf8.ValidString(truncated) && len(truncated) > 0 {
+		truncated = truncated[:len(truncated)-1]
+	}
+	return truncated
 }
 
 func (s Service) pruneJobLogs(jobID string) {

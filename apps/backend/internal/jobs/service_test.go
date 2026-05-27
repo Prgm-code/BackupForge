@@ -87,7 +87,6 @@ func TestLaunchRejectsUnsafeConvexURLBeforeStartingRunner(t *testing.T) {
 	job := createJobsTestJob(t, gdb, deployment.ID, db.JobQueued)
 	exec := &dockerexec.MockExecutor{}
 	cfg := jobsTestConfig()
-	cfg.ConvexAllowedHosts = map[string]struct{}{"127.0.0.1": {}}
 	svc := Service{DB: gdb, Cfg: cfg, Docker: exec, Events: events.NewBroker()}
 
 	if err := svc.Launch(context.Background(), job.ID); err == nil {

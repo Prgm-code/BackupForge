@@ -34,9 +34,6 @@ func ValidateConvexURL(raw string, cfg config.Config) (string, error) {
 	if host == "" {
 		return "", fmt.Errorf("convex_url host is required")
 	}
-	if _, ok := cfg.ConvexAllowedHosts[host]; !ok {
-		return "", fmt.Errorf("convex_url host is not allowed")
-	}
 	if !cfg.AllowPrivateConvexURLs && isPrivateTarget(host) {
 		return "", fmt.Errorf("convex_url host resolves to a private, local, or link-local address")
 	}

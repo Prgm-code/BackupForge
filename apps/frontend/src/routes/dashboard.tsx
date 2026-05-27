@@ -1,7 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Play, Plus, Server } from "lucide-react";
 import { useMemo } from "react";
-import dashboardLogoUrl from "../assets/logo.png";
 import { AppShell } from "../components/AppShell";
 import { BackupJobsTable } from "../components/BackupJobsTable";
 import { Button } from "../components/ui/Button";
@@ -76,7 +75,7 @@ function DashboardRoute() {
 			<div className="page-head">
 				<div className="dashboard-heading">
 					<img
-						src={dashboardLogoUrl}
+						src="/brand/logo.png"
 						alt=""
 						className="dashboard-icon"
 						aria-hidden="true"

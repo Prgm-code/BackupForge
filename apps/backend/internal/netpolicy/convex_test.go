@@ -6,8 +6,8 @@ import (
 	"backup-forge-orchestrator/internal/config"
 )
 
-func TestValidateConvexURLRequiresHTTPSAndAllowedHost(t *testing.T) {
-	cfg := config.Config{ConvexAllowedHosts: map[string]struct{}{"convex.example.com": {}}}
+func TestValidateConvexURLAllowsPublicHTTPSHostsByDefault(t *testing.T) {
+	cfg := config.Config{}
 
 	got, err := ValidateConvexURL("https://convex.example.com:3210", cfg)
 	if err != nil {
@@ -20,13 +20,10 @@ func TestValidateConvexURLRequiresHTTPSAndAllowedHost(t *testing.T) {
 	if _, err := ValidateConvexURL("http://convex.example.com", cfg); err == nil {
 		t.Fatal("expected http URL to be rejected")
 	}
-	if _, err := ValidateConvexURL("https://other.example.com", cfg); err == nil {
-		t.Fatal("expected unlisted host to be rejected")
-	}
 }
 
 func TestValidateConvexURLBlocksPrivateTargetsUnlessOverridden(t *testing.T) {
-	cfg := config.Config{ConvexAllowedHosts: map[string]struct{}{"127.0.0.1": {}, "convex": {}, "host.docker.internal": {}}}
+	cfg := config.Config{}
 
 	for _, raw := range []string{
 		"https://127.0.0.1:3210",

@@ -89,6 +89,12 @@ func TestRunnerCompleteCompletesPreparingJobWithArtifacts(t *testing.T) {
 	if runnerToken.UsedAt == nil {
 		t.Fatal("expected runner token to be marked used")
 	}
+	if runnerToken.RevokedAt == nil {
+		t.Fatal("expected runner token to be revoked")
+	}
+	if _, err := jobs.ValidateRunnerToken(gdb, job.ID, token); err == nil {
+		t.Fatal("expected completed runner token to be invalid")
+	}
 }
 
 func TestRunnerCallbacksRateLimitByJobAndToken(t *testing.T) {
@@ -137,6 +143,77 @@ func TestRunnerCallbacksRateLimitByJobAndToken(t *testing.T) {
 	}
 }
 
+func TestRunnerCallbackRejectsUsedTokenForActiveJob(t *testing.T) {
+	gdb := openAPITestDB(t)
+	cfg := apiTestConfig()
+	project := createAPITestProject(t, gdb)
+	deployment := createAPITestDeployment(t, gdb, project.ID)
+	job := createAPITestJob(t, gdb, deployment.ID, db.JobPreparing, time.Now().UTC())
+	token, err := jobs.CreateRunnerToken(gdb, job.ID, time.Hour)
+	if err != nil {
+		t.Fatalf("create runner token: %v", err)
+	}
+	usedAt := time.Now().UTC()
+	if err := gdb.Model(&db.RunnerToken{}).Where("job_id = ?", job.ID).Update("used_at", usedAt).Error; err != nil {
+		t.Fatalf("mark runner token used: %v", err)
+	}
+	srv := newRunnerTestServer(gdb, cfg)
+	req := httptest.NewRequest(http.MethodPost, "/api/runner/jobs/"+job.ID+"/logs", bytes.NewBufferString(`{"level":"info","message":"hello"}`))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+
+	NewRouter(srv).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected used token to be rejected, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestRunnerLogsNormalizeLevelAndLimitMessageSize(t *testing.T) {
+	gdb := openAPITestDB(t)
+	cfg := apiTestConfig()
+	cfg.JobLogMessageMaxBytes = 32
+	project := createAPITestProject(t, gdb)
+	deployment := createAPITestDeployment(t, gdb, project.ID)
+	job := createAPITestJob(t, gdb, deployment.ID, db.JobPreparing, time.Now().UTC())
+	token, err := jobs.CreateRunnerToken(gdb, job.ID, time.Hour)
+	if err != nil {
+		t.Fatalf("create runner token: %v", err)
+	}
+	srv := newRunnerTestServer(gdb, cfg)
+	payload, err := json.Marshal(map[string]string{
+		"level":   "verbose",
+		"message": strings.Repeat("a", 64),
+	})
+	if err != nil {
+		t.Fatalf("marshal request: %v", err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/runner/jobs/"+job.ID+"/logs", bytes.NewReader(payload))
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+
+	NewRouter(srv).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected logs callback to succeed, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var stored db.JobLog
+	if err := gdb.First(&stored, "job_id = ?", job.ID).Error; err != nil {
+		t.Fatalf("load job log: %v", err)
+	}
+	if stored.Level != "info" {
+		t.Fatalf("expected invalid level to normalize to info, got %q", stored.Level)
+	}
+	if len(stored.Message) > cfg.JobLogMessageMaxBytes {
+		t.Fatalf("expected message to be truncated to %d bytes, got %d", cfg.JobLogMessageMaxBytes, len(stored.Message))
+	}
+	if !strings.Contains(stored.Message, "truncated") {
+		t.Fatalf("expected truncation marker, got %q", stored.Message)
+	}
+}
+
 func apiTestArtifact(artifactType, key, contentType string, size int64) artifactRequest {
 	return artifactRequest{
 		ArtifactType: artifactType,
@@ -170,6 +247,22 @@ func apiTestConfig() config.Config {
 		S3Bucket:                          "backups",
 		S3ForcePathStyle:                  true,
 		JobLogSQLiteLimit:                 500,
+		JobLogMessageMaxBytes:             8192,
+	}
+}
+
+func newRunnerTestServer(gdb *gorm.DB, cfg config.Config) *Server {
+	broker := events.NewBroker()
+	return &Server{
+		DB:     gdb,
+		Cfg:    cfg,
+		Events: broker,
+		Jobs: jobs.Service{
+			DB:     gdb,
+			Cfg:    cfg,
+			Docker: &dockerexec.MockExecutor{},
+			Events: broker,
+		},
 	}
 }
 

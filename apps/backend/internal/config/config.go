@@ -44,7 +44,6 @@ type Config struct {
 	S3ForcePathStyle  bool
 	S3PresignedURLTTL time.Duration
 
-	ConvexAllowedHosts     map[string]struct{}
 	AllowPrivateConvexURLs bool
 
 	SessionCookieName string
@@ -53,8 +52,9 @@ type Config struct {
 	SessionIdleTTL    time.Duration
 	TrustedProxyCIDRs []netip.Prefix
 
-	SecretsEncryptionKey string
-	JobLogSQLiteLimit    int
+	SecretsEncryptionKey  string
+	JobLogSQLiteLimit     int
+	JobLogMessageMaxBytes int
 }
 
 func Load() Config {
@@ -103,7 +103,6 @@ func Load() Config {
 		S3ForcePathStyle:  boolEnv("S3_FORCE_PATH_STYLE", true),
 		S3PresignedURLTTL: seconds("S3_PRESIGNED_URL_TTL_SECONDS", 900),
 
-		ConvexAllowedHosts:     parseHosts(env("CONVEX_ALLOWED_HOSTS", "")),
 		AllowPrivateConvexURLs: boolEnv("ALLOW_PRIVATE_CONVEX_URLS", false),
 
 		SessionCookieName: cookieName,
@@ -112,8 +111,9 @@ func Load() Config {
 		SessionIdleTTL:    hours("SESSION_IDLE_TIMEOUT_HOURS", 24),
 		TrustedProxyCIDRs: parseCIDRs(env("TRUSTED_PROXY_CIDRS", "")),
 
-		SecretsEncryptionKey: os.Getenv("SECRETS_ENCRYPTION_KEY"),
-		JobLogSQLiteLimit:    intEnv("JOB_LOG_SQLITE_LIMIT", 500),
+		SecretsEncryptionKey:  os.Getenv("SECRETS_ENCRYPTION_KEY"),
+		JobLogSQLiteLimit:     intEnv("JOB_LOG_SQLITE_LIMIT", 500),
+		JobLogMessageMaxBytes: intEnv("JOB_LOG_MESSAGE_MAX_BYTES", 8192),
 	}
 }
 
@@ -152,18 +152,6 @@ func parseOrigins(raw string) map[string]struct{} {
 	out := map[string]struct{}{}
 	for _, part := range strings.Split(raw, ",") {
 		part = strings.TrimSpace(part)
-		if part != "" {
-			out[part] = struct{}{}
-		}
-	}
-	return out
-}
-
-func parseHosts(raw string) map[string]struct{} {
-	out := map[string]struct{}{}
-	for _, part := range strings.Split(raw, ",") {
-		part = strings.ToLower(strings.TrimSpace(part))
-		part = strings.TrimSuffix(part, ".")
 		if part != "" {
 			out[part] = struct{}{}
 		}
