@@ -11,7 +11,7 @@ import { DeploymentForm } from "../components/DeploymentForm";
 import { PolicyForm } from "../components/PolicyForm";
 import { RoleGate } from "../components/RoleGate";
 import { StatusBadge } from "../components/ui/StatusBadge";
-import type { BackupJob, Project, User } from "../lib/api/types";
+import type { BackupJob, Deployment, Project, User } from "../lib/api/types";
 import {
 	canDownloadArtifacts,
 	canManageUsers,
@@ -24,6 +24,12 @@ const projects: Project[] = [
 	{
 		ID: "project-1",
 		Name: "Project",
+		CreatedAt: "2026-01-01T00:00:00Z",
+		UpdatedAt: "2026-01-01T00:00:00Z",
+	},
+	{
+		ID: "project-2",
+		Name: "Other project",
 		CreatedAt: "2026-01-01T00:00:00Z",
 		UpdatedAt: "2026-01-01T00:00:00Z",
 	},
@@ -74,6 +80,58 @@ describe("forms and status", () => {
 		expect(
 			(screen.getByLabelText("Convex admin key") as HTMLInputElement).value,
 		).toBe("");
+	});
+
+	it("deployment form allows editing every deployment field", async () => {
+		const onSubmit = vi.fn();
+		const deployment: Deployment = {
+			id: "deployment-1",
+			project_id: "project-1",
+			name: "Deployment",
+			kind: "self_hosted",
+			convex_url: "https://old.example.com",
+			include_file_storage: false,
+			created_at: "2026-01-01T00:00:00Z",
+			updated_at: "2026-01-01T00:00:00Z",
+		};
+
+		render(
+			<DeploymentForm
+				projects={projects}
+				deployment={deployment}
+				onSubmit={onSubmit}
+			/>,
+		);
+
+		const project = screen.getByLabelText("Project") as HTMLSelectElement;
+		const kind = screen.getByLabelText("Kind") as HTMLSelectElement;
+		expect(project.disabled).toBe(false);
+		expect(kind.disabled).toBe(false);
+
+		fireEvent.change(project, { target: { value: "project-2" } });
+		fireEvent.change(screen.getByLabelText("Name"), {
+			target: { value: "Renamed deployment" },
+		});
+		fireEvent.change(kind, { target: { value: "convex_cloud" } });
+		fireEvent.change(screen.getByLabelText("Convex URL"), {
+			target: { value: "https://new.example.com" },
+		});
+		fireEvent.change(screen.getByLabelText("Convex admin key"), {
+			target: { value: "replacement-secret" },
+		});
+		fireEvent.click(screen.getByLabelText("Include file storage"));
+		fireEvent.click(screen.getByText("Save deployment"));
+
+		await waitFor(() =>
+			expect(onSubmit).toHaveBeenCalledWith({
+				project_id: "project-2",
+				name: "Renamed deployment",
+				kind: "convex_cloud",
+				convex_url: "https://new.example.com",
+				convex_admin_key: "replacement-secret",
+				include_file_storage: true,
+			}),
+		);
 	});
 
 	it("policy form default values are correct", () => {

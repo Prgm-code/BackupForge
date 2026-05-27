@@ -1015,11 +1015,20 @@ components:
     UpdateDeploymentRequest:
       type: object
       properties:
+        project_id:
+          type: string
+          format: uuid
         name:
           type: string
+        kind:
+          $ref: "#/components/schemas/DeploymentKind"
         convex_url:
           type: string
           format: uri
+        convex_admin_key:
+          type: string
+          format: password
+          writeOnly: true
         include_file_storage:
           type: boolean
     Deployment:

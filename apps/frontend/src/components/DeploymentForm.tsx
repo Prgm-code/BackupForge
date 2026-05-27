@@ -32,7 +32,7 @@ export function DeploymentForm({
 	onCancel?: () => void;
 }) {
 	const [project, setProject] = useState(
-		deployment?.project_id ?? projects[0]?.ID ?? "",
+		deployment?.project_id ?? (projects[0] ? projectId(projects[0]) : ""),
 	);
 	const [name, setName] = useState(deployment?.name ?? "");
 	const [kind, setKind] = useState<DeploymentKind>(
@@ -51,10 +51,23 @@ export function DeploymentForm({
 	const [error, setError] = useState("");
 
 	useEffect(() => {
-		if (!project && projects[0] && !deployment) {
+		if (!deployment && !project && projects[0]) {
 			setProject(projectId(projects[0]));
 		}
 	}, [deployment, project, projects]);
+
+	useEffect(() => {
+		if (!deployment) {
+			return;
+		}
+		setProject(deployment.project_id);
+		setName(deployment.name);
+		setKind(deployment.kind);
+		setConvexUrl(deployment.convex_url ?? "");
+		setIncludeFiles(deployment.include_file_storage);
+		setAdminKey("");
+		setError("");
+	}, [deployment]);
 
 	async function createProject() {
 		if (!onCreateProject) {
@@ -108,7 +121,6 @@ export function DeploymentForm({
 					<SelectInput
 						value={project}
 						onChange={(event) => setProject(event.target.value)}
-						disabled={Boolean(deployment)}
 					>
 						<option value="">Select project</option>
 						{projects.map((item) => (
@@ -118,7 +130,7 @@ export function DeploymentForm({
 						))}
 					</SelectInput>
 				</FormField>
-				{!deployment && onCreateProject ? (
+				{onCreateProject ? (
 					<Button
 						icon={<Plus size={15} />}
 						onClick={() => setShowProjectCreate((current) => !current)}
@@ -152,7 +164,6 @@ export function DeploymentForm({
 				<SelectInput
 					value={kind}
 					onChange={(event) => setKind(event.target.value as DeploymentKind)}
-					disabled={Boolean(deployment)}
 				>
 					<option value="self_hosted">Self-hosted</option>
 					<option value="convex_cloud">Convex Cloud</option>
@@ -165,16 +176,16 @@ export function DeploymentForm({
 					placeholder="https://convex.example.com"
 				/>
 			</FormField>
-			{!deployment ? (
-				<FormField label="Convex admin key">
-					<PasswordInput
-						value={adminKey}
-						onChange={(event) => setAdminKey(event.target.value)}
-						autoComplete="off"
-						placeholder="Write-only"
-					/>
-				</FormField>
-			) : null}
+			<FormField label="Convex admin key">
+				<PasswordInput
+					value={adminKey}
+					onChange={(event) => setAdminKey(event.target.value)}
+					autoComplete="off"
+					placeholder={
+						deployment ? "Leave blank to keep current" : "Write-only"
+					}
+				/>
+			</FormField>
 			<label className="check-row" htmlFor="deployment-include-files">
 				<CheckboxInput
 					id="deployment-include-files"

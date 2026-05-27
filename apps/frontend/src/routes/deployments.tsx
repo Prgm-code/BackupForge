@@ -56,8 +56,11 @@ function DeploymentsRoute() {
 				await updateDeployment.mutateAsync({
 					id: editing.id,
 					payload: {
+						project_id: payload.project_id,
 						name: payload.name,
+						kind: payload.kind,
 						convex_url: payload.convex_url ?? "",
+						convex_admin_key: payload.convex_admin_key,
 						include_file_storage: payload.include_file_storage,
 					},
 				});

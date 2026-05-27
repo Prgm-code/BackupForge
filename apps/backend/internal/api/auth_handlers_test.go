@@ -67,6 +67,40 @@ func TestCreateDeploymentRejectsUnsafeConvexURL(t *testing.T) {
 	}
 }
 
+func TestUpdateDeploymentAllowsChangingEditableFields(t *testing.T) {
+	gdb := openAPITestDB(t)
+	srv := authTestServer(gdb)
+	user := createAuthTestUser(t, gdb, db.RoleAdmin)
+	cookie := createAuthTestSession(t, srv, user)
+	originalProject := createAPITestProject(t, gdb)
+	nextProject := createAPITestProject(t, gdb)
+	deployment := createAPITestDeployment(t, gdb, originalProject.ID)
+
+	req := authTestRequest(http.MethodPatch, "/api/deployments/"+deployment.ID, map[string]any{
+		"project_id":           nextProject.ID,
+		"name":                 "Renamed deployment",
+		"kind":                 "convex_cloud",
+		"convex_url":           "https://backend.example.com",
+		"include_file_storage": true,
+	}, cookie)
+	rec := httptest.NewRecorder()
+	NewRouter(srv).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if body["project_id"] != nextProject.ID {
+		t.Fatalf("expected project_id %q, got %#v", nextProject.ID, body["project_id"])
+	}
+	if body["name"] != "Renamed deployment" || body["kind"] != "convex_cloud" || body["include_file_storage"] != true {
+		t.Fatalf("response did not include edited fields: %#v", body)
+	}
+}
+
 func TestRBACForViewerOperatorAndAdmin(t *testing.T) {
 	gdb := openAPITestDB(t)
 	srv := authTestServer(gdb)

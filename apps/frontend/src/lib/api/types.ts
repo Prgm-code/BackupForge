@@ -185,8 +185,11 @@ export type CreateDeploymentRequest = {
 };
 
 export type UpdateDeploymentRequest = {
+	project_id?: string;
 	name?: string;
+	kind?: DeploymentKind;
 	convex_url?: string;
+	convex_admin_key?: string;
 	include_file_storage?: boolean;
 };
 

@@ -91,6 +91,14 @@ func (s *Server) createDeployment(w http.ResponseWriter, r *http.Request) {
 	if req.Kind == "" {
 		req.Kind = "self_hosted"
 	}
+	if !validDeploymentKind(req.Kind) {
+		writeError(w, 400, "validation_failed", "kind must be self_hosted or convex_cloud")
+		return
+	}
+	if !s.projectExists(req.ProjectID) {
+		writeError(w, 404, "not_found", "Project not found")
+		return
+	}
 	convexURL, err := netpolicy.ValidateConvexURL(req.ConvexURL, s.Cfg)
 	if err != nil {
 		writeError(w, 400, "validation_failed", err.Error())
@@ -125,8 +133,11 @@ func (s *Server) getDeployment(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) updateDeployment(w http.ResponseWriter, r *http.Request) {
 	var req struct {
+		ProjectID          *string `json:"project_id"`
 		Name               *string `json:"name"`
+		Kind               *string `json:"kind"`
 		ConvexURL          *string `json:"convex_url"`
+		ConvexAdminKey     *string `json:"convex_admin_key"`
 		IncludeFileStorage *bool   `json:"include_file_storage"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
@@ -134,8 +145,30 @@ func (s *Server) updateDeployment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	updates := map[string]any{"updated_at": time.Now().UTC()}
+	if req.ProjectID != nil {
+		if *req.ProjectID == "" {
+			writeError(w, 400, "validation_failed", "project_id is required")
+			return
+		}
+		if !s.projectExists(*req.ProjectID) {
+			writeError(w, 404, "not_found", "Project not found")
+			return
+		}
+		updates["project_id"] = *req.ProjectID
+	}
 	if req.Name != nil {
+		if *req.Name == "" {
+			writeError(w, 400, "validation_failed", "name is required")
+			return
+		}
 		updates["name"] = *req.Name
+	}
+	if req.Kind != nil {
+		if !validDeploymentKind(*req.Kind) {
+			writeError(w, 400, "validation_failed", "kind must be self_hosted or convex_cloud")
+			return
+		}
+		updates["kind"] = *req.Kind
 	}
 	if req.ConvexURL != nil {
 		convexURL, err := netpolicy.ValidateConvexURL(*req.ConvexURL, s.Cfg)
@@ -148,7 +181,22 @@ func (s *Server) updateDeployment(w http.ResponseWriter, r *http.Request) {
 	if req.IncludeFileStorage != nil {
 		updates["include_file_storage"] = *req.IncludeFileStorage
 	}
-	s.DB.Model(&db.Deployment{}).Where("id = ?", chiURL(r, "id")).Updates(updates)
+	if req.ConvexAdminKey != nil && *req.ConvexAdminKey != "" {
+		name := "deployment convex admin key"
+		if req.Name != nil && *req.Name != "" {
+			name = *req.Name + " convex admin key"
+		}
+		id, err := s.Secrets.Store(name, "convex_admin_key", *req.ConvexAdminKey)
+		if err != nil {
+			writeError(w, 500, "internal_error", "Could not store credential")
+			return
+		}
+		updates["credential_ref"] = id
+	}
+	if err := s.DB.Model(&db.Deployment{}).Where("id = ?", chiURL(r, "id")).Updates(updates).Error; err != nil {
+		writeError(w, 500, "internal_error", "Could not update deployment")
+		return
+	}
 	s.getDeployment(w, r)
 }
 
@@ -166,4 +214,16 @@ func strPtr(s string) *string {
 		return nil
 	}
 	return &s
+}
+
+func (s *Server) projectExists(id string) bool {
+	var count int64
+	if err := s.DB.Model(&db.Project{}).Where("id = ?", id).Count(&count).Error; err != nil {
+		return false
+	}
+	return count > 0
+}
+
+func validDeploymentKind(kind string) bool {
+	return kind == "self_hosted" || kind == "convex_cloud"
 }
